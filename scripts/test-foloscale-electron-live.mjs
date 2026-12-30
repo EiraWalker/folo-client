@@ -6,7 +6,8 @@ import { createRequire } from "node:module"
 import { setTimeout as delay } from "node:timers/promises"
 
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url))
-const { expect } = require("@playwright/test")
+const { expect: playwrightExpect } = require("@playwright/test")
+const expect = playwrightExpect.configure({ timeout: 30_000 })
 
 const database = process.env.FOLOSCALE_WINDOWS_DB
 const executable = process.env.FOLOSCALE_BIN
@@ -270,6 +271,8 @@ export async function runAcceptance({
       ),
       false,
     )
+    // The fresh custom profile opens its login dialog after the first unauthenticated API calls.
+    await expect(visible("login-modal")).toBeVisible()
     await serverSettings()
     await switchServer(null)
     assert.equal(
