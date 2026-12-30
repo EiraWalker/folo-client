@@ -203,11 +203,29 @@ export async function runAcceptance({
 
     const input = visible("discover-form-input")
     const routes = Array.from({ length: 31 }, (_, i) => `rsshub://windows/item/${i + 1}`)
-    for (const source of [`${fixtureURL}/ordinary/rss.xml`, ...routes]) {
+    for (const [index, source] of [`${fixtureURL}/ordinary/rss.xml`, ...routes].entries()) {
+      const label = index === 0 ? "ordinary RSS" : `RSSHub route ${index}`
+      const fixturePath = index === 0 ? "/ordinary/rss.xml" : `/hub/windows/item/${index}`
+      const initialFeedCount = index
       await input.fill(source)
-      await input.press("Enter")
-      await visible("feed-form-submit").click({ timeout: 15_000 })
-      await expect(visible("feed-form-submit")).toBeHidden({ timeout: 15_000 })
+      await getPage().waitForURL(
+        (url) => new URLSearchParams(url.hash.split("?")[1]).get("keyword") === source,
+      )
+      const submit = visible("feed-form-submit")
+      await visible("discover-form-submit").click()
+      try {
+        await expect(submit).toBeEnabled({ timeout: 30_000 })
+        await submit.click()
+        await expect(submit).toBeHidden({ timeout: 30_000 })
+        await expect.poll(async () => (await native(first.origin, "feeds")).length).toBe(initialFeedCount + 1)
+        assert.ok(hits.has(fixturePath))
+      } catch (error) {
+        const feeds = await native(first.origin, "feeds")
+        throw new Error(
+          `Could not follow ${label} through Electron (fixture hit: ${hits.has(fixturePath)}, native feed count: ${feeds.length})`,
+          { cause: error },
+        )
+      }
     }
     console.log(
       "Electron configured RSSHub and followed 31 RSSHub routes and ordinary RSS in the GUI.",
