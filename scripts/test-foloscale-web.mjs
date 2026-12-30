@@ -210,7 +210,10 @@ try {
     .filter({ visible: true })
   await choose.first().click()
   const onUse = wait("POST", "/rsshub/use")
-  await choose.last().click()
+  await page
+    .getByRole("dialog", { name: "RSSHub Instance" })
+    .getByRole("button", { name: "Use as Fallback", exact: true })
+    .click()
   assert.equal((await onUse).status(), 200)
 
   console.log("Browser selected the custom RSSHub instance.")

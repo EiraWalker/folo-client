@@ -195,7 +195,10 @@ export async function runAcceptance({
       .filter({ visible: true })
       .first()
       .click()
-    await button("Use as Fallback").click()
+    await getPage()
+      .getByRole("dialog", { name: "RSSHub Instance" })
+      .getByRole("button", { name: "Use as Fallback", exact: true })
+      .click()
     await navigate("/discover")
 
     const input = visible("discover-form-input")
