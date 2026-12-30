@@ -171,16 +171,18 @@ const config: ForgeConfig = {
       : {}),
     icon: isStaging ? "resources/icon-staging" : "resources/icon",
     extraResource: isFoloScale ? [] : ["./resources/app-update.yml"],
-    protocols: isFoloScale ? [{ name: productName, schemes: ["foloscale"] }] : [
-      {
-        name: "Folo",
-        schemes: ["follow"],
-      },
-      {
-        name: "Folo",
-        schemes: ["folo"],
-      },
-    ],
+    protocols: isFoloScale
+      ? [{ name: productName, schemes: ["foloscale"] }]
+      : [
+          {
+            name: "Folo",
+            schemes: ["follow"],
+          },
+          {
+            name: "Folo",
+            schemes: ["folo"],
+          },
+        ],
 
     afterCopy: [
       cleanSources,
@@ -337,18 +339,20 @@ const config: ForgeConfig = {
       [FuseV1Options.OnlyLoadAppFromAsar]: true,
     }),
   ],
-  publishers: isFoloScale ? [] : [
-    {
-      name: "@electron-forge/publisher-github",
-      config: {
-        repository: {
-          owner: "RSSNext",
-          name: "follow",
+  publishers: isFoloScale
+    ? []
+    : [
+        {
+          name: "@electron-forge/publisher-github",
+          config: {
+            repository: {
+              owner: "RSSNext",
+              name: "follow",
+            },
+            draft: true,
+          },
         },
-        draft: true,
-      },
-    },
-  ],
+      ],
   hooks: {
     // Fails the build if a package has cookie encryption off, or ships source maps in production
     postPackage: async (config, { platform, outputPaths }) => {

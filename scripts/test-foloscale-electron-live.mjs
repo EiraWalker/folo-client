@@ -61,10 +61,17 @@ async function start(port, db, fixture) {
   })
   let log = ""
   for (const stream of [child.stdout, child.stderr]) {
-    stream.on("data", (value) => { log = (log + value).slice(-4000) })
+    stream.on("data", (value) => {
+      log = (log + value).slice(-4000)
+    })
   }
   for (let attempt = 0; attempt < 300 && child.exitCode === null; attempt++) {
-    if (await fetch(`${origin}/folo/healthz`).then((r) => r.ok, () => false)) {
+    if (
+      await fetch(`${origin}/folo/healthz`).then(
+        (r) => r.ok,
+        () => false,
+      )
+    ) {
       return { child, origin }
     }
     await delay(150)
@@ -86,14 +93,22 @@ async function native(origin, path, { username = email, method = "GET", body } =
   return response.json()
 }
 
-export async function runAcceptance({ getPage, getBrowser, visible, button, serverSettings, switchServer }) {
+export async function runAcceptance({
+  getPage,
+  getBrowser,
+  visible,
+  button,
+  serverSettings,
+  switchServer,
+}) {
   assert.ok(executable && database && new URL(database).hostname === "127.0.0.1")
   const fixture = await listen((req, res) => {
     const url = new URL(req.url, "http://fixture.invalid")
     const route = /^\/hub\/windows\/item\/(\d+)$/.exec(url.pathname)
     if (url.pathname === "/hub/") return res.end("RSSHub fixture ready")
     if (url.pathname !== "/ordinary/rss.xml" && !route) return res.writeHead(404).end()
-    if (route && url.searchParams.get("key") !== "windows-fixture-key") return res.writeHead(403).end()
+    if (route && url.searchParams.get("key") !== "windows-fixture-key")
+      return res.writeHead(403).end()
     hits.add(url.pathname)
     const id = route?.[1] ?? "RSS"
     return res.writeHead(200, { "Content-Type": "application/rss+xml" }).end(
@@ -115,18 +130,27 @@ export async function runAcceptance({ getPage, getBrowser, visible, button, serv
     first = await start(port, "first", fixtureURL)
     second = await start(await freePort(), "second", fixtureURL)
     await native(first.origin, "users", {
-      username: admin, method: "POST", body: { username: email, password, is_admin: false },
+      username: admin,
+      method: "POST",
+      body: { username: email, password, is_admin: false },
     })
 
     const officialContext = getBrowser().contexts()[0]
-    await officialContext.addCookies([{
-      name: "better-auth.session_token", value: "synthetic-official-sentinel", url: first.origin,
-    }])
+    await officialContext.addCookies([
+      {
+        name: "better-auth.session_token",
+        value: "synthetic-official-sentinel",
+        url: first.origin,
+      },
+    ])
     await getPage().evaluate(() => localStorage.setItem("fixture-official-storage", "official"))
     await switchServer(first.origin)
     const context = getBrowser().contexts()[0]
     assert.equal((await context.cookies(first.origin)).length, 0)
-    assert.equal(await getPage().evaluate(() => localStorage.getItem("fixture-official-storage")), null)
+    assert.equal(
+      await getPage().evaluate(() => localStorage.getItem("fixture-official-storage")),
+      null,
+    )
 
     const login = visible("login-email-input")
     if (!(await login.isVisible()) && (await visible("login-button").isVisible())) {
@@ -136,16 +160,30 @@ export async function runAcceptance({ getPage, getBrowser, visible, button, serv
     await visible("login-password-input").fill(password)
     await visible("login-submit").click()
     await expect(visible("profile-menu-trigger")).toBeVisible({ timeout: 35_000 })
-    await expect.poll(async () => (await context.cookies(first.origin)).some(
-      (cookie) => cookie.name.endsWith("session_token") && cookie.value.startsWith("fs_"),
-    )).toBe(true)
+    await expect
+      .poll(async () =>
+        (await context.cookies(first.origin)).some(
+          (cookie) => cookie.name.endsWith("session_token") && cookie.value.startsWith("fs_"),
+        ),
+      )
+      .toBe(true)
 
     await navigate("/rsshub")
-    await getPage().getByRole("button", { name: /add new instance/i }).filter({ visible: true }).last().click()
+    await getPage()
+      .getByRole("button", { name: /add new instance/i })
+      .filter({ visible: true })
+      .last()
+      .click()
     await getPage().getByLabel("Base URL", { exact: true }).fill(hub)
-    await getPage().getByLabel(/Access Key/).fill("windows-fixture-key")
+    await getPage()
+      .getByLabel(/Access Key/)
+      .fill("windows-fixture-key")
     await button("Add").click()
-    await getPage().getByRole("button", { name: "Use as Fallback", exact: true }).filter({ visible: true }).first().click()
+    await getPage()
+      .getByRole("button", { name: "Use as Fallback", exact: true })
+      .filter({ visible: true })
+      .first()
+      .click()
     await button("Use as Fallback").click()
     await navigate("/discover")
 
@@ -157,29 +195,42 @@ export async function runAcceptance({ getPage, getBrowser, visible, button, serv
       await visible("feed-form-submit").click({ timeout: 15_000 })
       await expect(visible("feed-form-submit")).toBeHidden({ timeout: 15_000 })
     }
-    console.log("Windows Electron configured RSSHub and followed 31 RSSHub routes and ordinary RSS in the GUI.")
+    console.log(
+      "Windows Electron configured RSSHub and followed 31 RSSHub routes and ordinary RSS in the GUI.",
+    )
 
     await navigate("/timeline/articles/all/pending")
-    const row = () => getPage().locator("[data-entry-id]").filter({ hasText: "Fixture Article 31", visible: true }).first()
+    const row = () =>
+      getPage()
+        .locator("[data-entry-id]")
+        .filter({ hasText: "Fixture Article 31", visible: true })
+        .first()
     await expect(row()).toBeVisible({ timeout: 55_000 })
     await row().locator("a[href]").first().click()
-    await expect(visible("entry-render")).toContainText("Miniflux fetched this Windows fixture article.")
+    await expect(visible("entry-render")).toContainText(
+      "Miniflux fetched this Windows fixture article.",
+    )
     await expect(row()).toHaveAttribute("data-read", "true")
     await visible("command-action-entry-read").click()
     await expect(row()).toHaveAttribute("data-read", "false")
     await visible("command-action-entry-read").click()
     await expect(row()).toHaveAttribute("data-read", "true")
-    await getPage().getByTestId(/command-action-entry-(star|collection)/).filter({ visible: true }).last().click()
+    await getPage()
+      .getByTestId(/command-action-entry-(star|collection)/)
+      .filter({ visible: true })
+      .last()
+      .click()
 
     const feeds = await native(first.origin, "feeds")
     assert.equal(feeds.length, 32)
     assert.equal(hits.size, 32)
     const feed = feeds.find(({ feed_url }) => feed_url === `${hub}windows/item/31`)
     assert.ok(feed)
-    const verify = () => native(first.origin, `feeds/${feed.id}/entries`).then(({ entries }) => {
-      const entry = entries.find(({ title }) => title === "Fixture Article 31")
-      return { starred: entry?.starred, status: entry?.status }
-    })
+    const verify = () =>
+      native(first.origin, `feeds/${feed.id}/entries`).then(({ entries }) => {
+        const entry = entries.find(({ title }) => title === "Fixture Article 31")
+        return { starred: entry?.starred, status: entry?.status }
+      })
     await expect.poll(verify).toEqual({ starred: true, status: "read" })
     await stop(first.child)
     first = await start(port, "first", fixtureURL)
@@ -190,26 +241,43 @@ export async function runAcceptance({ getPage, getBrowser, visible, button, serv
       await new Promise((resolve, reject) => {
         const request = indexedDB.open("foloscale-fixture-indexeddb", 1)
         request.onerror = reject
-        request.onsuccess = () => { request.result.close(); resolve() }
+        request.onsuccess = () => {
+          request.result.close()
+          resolve()
+        }
       })
     })
     await serverSettings()
     await switchServer(second.origin)
     assert.equal((await getBrowser().contexts()[0].cookies(second.origin)).length, 0)
-    assert.equal(await getPage().evaluate(() => localStorage.getItem("fixture-custom-storage")), null)
-    assert.equal(await getPage().evaluate(async () => (await indexedDB.databases()).some(
-      ({ name }) => name === "foloscale-fixture-indexeddb",
-    )), false)
+    assert.equal(
+      await getPage().evaluate(() => localStorage.getItem("fixture-custom-storage")),
+      null,
+    )
+    assert.equal(
+      await getPage().evaluate(async () =>
+        (await indexedDB.databases()).some(({ name }) => name === "foloscale-fixture-indexeddb"),
+      ),
+      false,
+    )
     await serverSettings()
     await switchServer(null)
-    assert.equal(await getPage().evaluate(() => localStorage.getItem("fixture-official-storage")), "official")
+    assert.equal(
+      await getPage().evaluate(() => localStorage.getItem("fixture-official-storage")),
+      "official",
+    )
     await serverSettings()
     await switchServer(first.origin)
     await expect(visible("profile-menu-trigger")).toBeVisible({ timeout: 35_000 })
-    assert.equal(await getPage().evaluate(() => localStorage.getItem("fixture-custom-storage")), "first")
+    assert.equal(
+      await getPage().evaluate(() => localStorage.getItem("fixture-custom-storage")),
+      "first",
+    )
     await navigate("/timeline/articles/all/pending")
     await expect(row()).toHaveAttribute("data-read", "true")
-    console.log("Windows Electron verified native feeds, read and starred persistence, profile isolation, and restore.")
+    console.log(
+      "Windows Electron verified native feeds, read and starred persistence, profile isolation, and restore.",
+    )
   } finally {
     await Promise.all([stop(first?.child), stop(second?.child)])
     await close(fixture)

@@ -37,6 +37,7 @@ async function launch() {
       `--remote-debugging-port=${port}`,
       "--remote-debugging-address=127.0.0.1",
       "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
+      "--no-proxy-server",
       "--lang=en-US",
     ],
     {
@@ -49,20 +50,31 @@ async function launch() {
 async function attach() {
   const deadline = Date.now() + 45_000
   while (Date.now() < deadline) {
-    if (await fetch(`${endpoint}/json/version`).then((r) => r.ok, () => false)) break
+    if (
+      await fetch(`${endpoint}/json/version`).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      break
     await delay(200)
   }
   browser = await chromium.connectOverCDP(endpoint, { timeout: 10_000 })
   const context = browser.contexts()[0]
-  page = context.pages().find((candidate) => candidate.url().startsWith("app://")) ??
-    await context.waitForEvent("page", { timeout: 10_000 })
+  page =
+    context.pages().find((candidate) => candidate.url().startsWith("app://")) ??
+    context.pages()[0] ??
+    (await context.waitForEvent("page", { timeout: 15_000 }))
   await page.waitForLoadState("domcontentloaded")
-  assert.match(page.url(), /^app:\/\//)
-  await expect.poll(() => page.evaluate(() => globalThis.__foloscaleDesktop?.server.api)).toBeTruthy()
+  await page.waitForURL(/^app:\/\//)
+  await expect
+    .poll(() => page.evaluate(() => globalThis.__foloscaleDesktop?.server.api))
+    .toBeTruthy()
 }
 
 const visible = (id) => page.getByTestId(id).filter({ visible: true }).last()
-const button = (name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).last()
+const button = (name) =>
+  page.getByRole("button", { name, exact: true }).filter({ visible: true }).last()
 
 async function serverSettings() {
   if (!(await visible("foloscale-server-settings").isVisible())) {
@@ -74,7 +86,8 @@ async function serverSettings() {
 }
 
 async function switchServer(api) {
-  const disconnected = once(browser, "disconnected")
+  const disconnected = once(browser, "disconnected", { signal: AbortSignal.timeout(30_000) })
+  void disconnected.catch(() => {})
   if (api) {
     await visible("foloscale-api-url").fill(api)
     await visible("foloscale-web-url").fill(api)
@@ -86,9 +99,9 @@ async function switchServer(api) {
   }
   await disconnected
   await attach()
-  await expect.poll(() => page.evaluate(() => globalThis.__foloscaleDesktop.server.api)).toBe(
-    api ?? "https://api.folo.is",
-  )
+  await expect
+    .poll(() => page.evaluate(() => globalThis.__foloscaleDesktop.server.api))
+    .toBe(api ?? "https://api.folo.is")
 }
 
 try {
@@ -106,8 +119,14 @@ try {
   if (process.env.FOLOSCALE_WIN_LIVE === "1") {
     const { runAcceptance } = await import("./test-foloscale-electron-live.mjs")
     await runAcceptance({
-      getPage: () => page, getBrowser: () => browser, button, visible, serverSettings, switchServer,
-      launch, attach,
+      getPage: () => page,
+      getBrowser: () => browser,
+      button,
+      visible,
+      serverSettings,
+      switchServer,
+      launch,
+      attach,
     })
   }
 } finally {

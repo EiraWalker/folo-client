@@ -10,9 +10,8 @@ let isRendererReady = false
 let pendingUrls: string[] = []
 let handleUrl: ((url: string) => void) | null = null
 
-const deepLinkPrefixes = (getFoloScaleDesktop()
-  ? [FOLOSCALE_PROTOCOL]
-  : [APP_PROTOCOL, LEGACY_APP_PROTOCOL]
+const deepLinkPrefixes = (
+  getFoloScaleDesktop() ? [FOLOSCALE_PROTOCOL] : [APP_PROTOCOL, LEGACY_APP_PROTOCOL]
 ).map((protocol) => `${protocol}://`)
 
 export const isDeepLink = (value: string) =>

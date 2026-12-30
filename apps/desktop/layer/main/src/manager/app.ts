@@ -74,7 +74,9 @@ class AppManagerStatic {
     // The links of the installed app, e.g. sign-in callbacks, would open this test build
     if (isTestRun) return
 
-    const protocols = getFoloScaleDesktop() ? [FOLOSCALE_PROTOCOL] : [LEGACY_APP_PROTOCOL, APP_PROTOCOL]
+    const protocols = getFoloScaleDesktop()
+      ? [FOLOSCALE_PROTOCOL]
+      : [LEGACY_APP_PROTOCOL, APP_PROTOCOL]
 
     for (const protocolName of protocols) {
       if (process.defaultApp) {

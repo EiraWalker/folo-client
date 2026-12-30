@@ -73,14 +73,18 @@ function ServerSettings() {
           disabled={busy}
         />
       </label>
-      <div className="flex flex-wrap gap-2 [&>button]:rounded [&>button]:bg-fill-secondary [&>button]:p-2 [&>button:disabled]:opacity-50">
+      <div className="flex flex-wrap gap-2 [&>button:disabled]:opacity-50 [&>button]:rounded [&>button]:bg-fill-secondary [&>button]:p-2">
         <button type="button" disabled={busy} onClick={() => void run("check")}>
           {t("foloscale.check")}
         </button>
         <button type="submit" disabled={busy}>
           {t("foloscale.save")}
         </button>
-        <button type="button" disabled={busy || !profile?.custom} onClick={() => void run("restore")}>
+        <button
+          type="button"
+          disabled={busy || !profile?.custom}
+          onClick={() => void run("restore")}
+        >
           {t("foloscale.restore")}
         </button>
       </div>

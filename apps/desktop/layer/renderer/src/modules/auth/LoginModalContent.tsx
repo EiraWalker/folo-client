@@ -271,7 +271,8 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
       )}
 
       {IN_ELECTRON && (
-        <div className="mt-4 text-center">
+        <div className="mt-4 flex flex-col items-center gap-2">
+          {selfHosted && <p className="break-all text-xs text-text-secondary">{env.VITE_API_URL}</p>}
           <FoloScaleServerSettingsButton />
         </div>
       )}

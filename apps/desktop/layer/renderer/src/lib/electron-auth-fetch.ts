@@ -52,4 +52,3 @@ export const fetchWithElectronAuth = async (request: Request) => {
     statusText: response.statusText,
   })
 }
-

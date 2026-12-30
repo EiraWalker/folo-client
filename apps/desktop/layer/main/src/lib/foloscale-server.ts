@@ -134,7 +134,9 @@ export async function switchServer(input: FoloScaleServer | null) {
     await writeFile(temporary, JSON.stringify({ server }), { mode: 0o600 })
     await rename(temporary, configPath)
     setTimeout(() => {
-      const args = process.argv.slice(1).filter((arg) => !/^(folo|follow|foloscale):\/\//i.test(arg))
+      const args = process.argv
+        .slice(1)
+        .filter((arg) => !/^(folo|follow|foloscale):\/\//i.test(arg))
       app.relaunch({ args })
       app.quit()
     }, 100)

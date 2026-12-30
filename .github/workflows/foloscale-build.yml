@@ -9,8 +9,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: foloscale-build-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
-  NODE_OPTIONS: --max-old-space-size=8192
+  NODE_OPTIONS: --max-old-space-size=4096
 
 jobs:
   web:
@@ -72,7 +76,10 @@ jobs:
       - name: Build workspace packages
         run: pnpm run build:packages
       - name: Check desktop TypeScript
-        run: pnpm --filter @follow/electron-main --filter @follow/web typecheck
+        run: |
+          pnpm --filter @follow/electron-main typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm --filter @follow/web typecheck
       - name: Build and package with Electron Forge
         working-directory: apps/desktop
         run: |

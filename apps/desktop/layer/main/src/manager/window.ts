@@ -188,7 +188,10 @@ class WindowManagerStatic {
         e.preventDefault()
         return
       }
-      if (desktopProfile && [FOLOSCALE_PROTOCOL, APP_PROTOCOL, LEGACY_APP_PROTOCOL].includes(protocol)) {
+      if (
+        desktopProfile &&
+        [FOLOSCALE_PROTOCOL, APP_PROTOCOL, LEGACY_APP_PROTOCOL].includes(protocol)
+      ) {
         e.preventDefault()
         if (protocol === FOLOSCALE_PROTOCOL) openDeepLink(url)
         return
@@ -398,7 +401,9 @@ class WindowManagerStatic {
         nodeIntegration: true,
         contextIsolation: false,
         additionalArguments: desktopProfile
-          ? [`--foloscale-profile=${Buffer.from(JSON.stringify(desktopProfile)).toString("base64url")}`]
+          ? [
+              `--foloscale-profile=${Buffer.from(JSON.stringify(desktopProfile)).toString("base64url")}`,
+            ]
           : [],
       },
       ...this.getPlatformSpecificWindowConfig(),

@@ -25,6 +25,7 @@ import {
   isCliSyncEnabled,
   syncSessionToCliConfig,
 } from "../../lib/cli-session-sync"
+import { beginOfficialBrowserLogin } from "../../lib/foloscale-browser-login"
 import { deleteNotificationsToken, updateNotificationsToken } from "../../lib/user"
 import { logger } from "../../logger"
 
@@ -208,7 +209,12 @@ export class AuthService extends IpcService {
     if (getFoloScaleDesktop()?.custom) {
       headers.delete("authorization")
       const cookie = headers.get("cookie")
-      if (cookie && !/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=fs_[a-zA-Z0-9_-]{43}(?:;|$)/.test(cookie)) {
+      if (
+        cookie &&
+        !/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=fs_[a-zA-Z0-9_-]{43}(?:;|$)/.test(
+          cookie,
+        )
+      ) {
         headers.delete("cookie")
       }
     }
@@ -273,14 +279,18 @@ export class AuthService extends IpcService {
 
   @IpcMethod()
   async signOutRemote(token?: string): Promise<void> {
-    if (token && getFoloScaleDesktop() && foloScaleToken.test(token) !== getFoloScaleDesktop()?.custom) {
+    if (
+      token &&
+      getFoloScaleDesktop() &&
+      foloScaleToken.test(token) !== getFoloScaleDesktop()?.custom
+    ) {
       throw new Error("The session token belongs to a different server")
     }
     await net
       .fetch(`${env.VITE_API_URL}/better-auth/sign-out`, {
         method: "POST",
         credentials: "omit",
-      redirect: redirectPolicy(),
+        redirect: redirectPolicy(),
         headers: this.getAuthRequestHeaders(
           token
             ? {
@@ -367,6 +377,11 @@ export class AuthService extends IpcService {
             status: response.status,
           },
     }
+  }
+
+  @IpcMethod()
+  async beginOfficialBrowserLogin(provider: string) {
+    await beginOfficialBrowserLogin(provider)
   }
 
   @IpcMethod()

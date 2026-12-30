@@ -6,8 +6,11 @@ import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { APP_LANGUAGE_HEADER, createDesktopAPIHeaders } from "@follow/utils/headers"
 import PKG from "@pkg"
 
+import { toast } from "sonner"
+
 import { getGeneralSettings } from "~/atoms/settings/general"
 
+import { ipcServices } from "./client"
 import { getAuthSessionToken } from "./client-session"
 import { fetchWithElectronAuth } from "./electron-auth-fetch"
 
@@ -64,4 +67,20 @@ export const {
 
 export const forgetPassword = auth.authClient.requestPasswordReset
 
-export const { loginHandler } = auth
+export const loginHandler: Auth["loginHandler"] = async (provider, runtime, args) => {
+  if (
+    getFoloScaleDesktop()?.custom === false &&
+    runtime === "app" &&
+    provider !== "credential" &&
+    provider !== "magicLink"
+  ) {
+    try {
+      await ipcServices?.auth.beginOfficialBrowserLogin(provider)
+    } catch {
+      toast.error("Could not open official Folo sign-in")
+    }
+    return
+  }
+
+  return auth.loginHandler(provider, runtime, args)
+}

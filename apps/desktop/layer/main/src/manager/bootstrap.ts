@@ -10,7 +10,7 @@ import { createBuildSafeHeaders } from "@follow/utils/headers"
 import { IMAGE_PROXY_URL } from "@follow/utils/img-proxy"
 import { parse } from "cookie-es"
 import { app, BrowserWindow, net, protocol, session } from "electron"
-import { join, relative } from "pathe"
+import { isAbsolute, join, relative } from "pathe"
 
 import { WindowManager } from "~/manager/window"
 
@@ -83,7 +83,13 @@ export class BootstrapManager {
           if (desktopProfile) {
             const bundledRenderer = fileURLToPath(new URL("../renderer/", import.meta.url))
             const file = relative(bundledRenderer, fileURLToPath(fileURL))
-            if (urlObj.hostname !== "folo.is" || !file || file.startsWith("../") || file === "..") {
+            if (
+              urlObj.hostname !== "folo.is" ||
+              !file ||
+              isAbsolute(file) ||
+              file.startsWith("../") ||
+              file === ".."
+            ) {
               return new Response("Not found", { status: 404 })
             }
           }
@@ -112,9 +118,9 @@ export class BootstrapManager {
           for (const name of Object.keys(details.requestHeaders)) {
             // Chromium cookies are host-scoped, even when two servers use different ports.
             if (name.toLowerCase() === "cookie") {
-              const cookies = details.requestHeaders[name]!
-                .split(";")
-                .filter((cookie) => !/^\s*(?:__Secure-)?better-auth\./.test(cookie))
+              const cookies = details.requestHeaders[name]!.split(";").filter(
+                (cookie) => !/^\s*(?:__Secure-)?better-auth\./.test(cookie),
+              )
               if (cookies.length) details.requestHeaders[name] = cookies.join(";")
               else delete details.requestHeaders[name]
             }
