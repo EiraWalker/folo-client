@@ -15,13 +15,31 @@ concurrency:
 
 env:
   NODE_OPTIONS: --max-old-space-size=4096
+  FOLOSCALE_MINIFLUX_SHA: d275f8bf98f9ab3c36848aab5c0e44d35ec35ffa
+  FOLOSCALE_SOURCE_TOKEN_SET: ${{ secrets.FOLOSCALE_SOURCE_TOKEN != '' }}
 
 jobs:
   web:
     if: github.repository == 'EiraWalker/folo-client'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
+    env:
+      FOLOSCALE_TEST_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/postgres?sslmode=disable
+      FOLOSCALE_TEST_SECOND_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/second?sslmode=disable
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: fixture-db-only
+        ports: ["55432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 4s --health-retries 20
     steps:
+      - name: Require the Miniflux source credential
+        run: |
+          if [[ "$FOLOSCALE_SOURCE_TOKEN_SET" != true ]]; then
+            echo "::error::FOLOSCALE_SOURCE_TOKEN is required for live Web acceptance."
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -30,7 +48,28 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm --filter @follow/web... --filter Folo install --frozen-lockfile --ignore-scripts
+      - uses: actions/checkout@v7
+        with:
+          repository: EiraWalker/miniflux-folo
+          ref: ${{ env.FOLOSCALE_MINIFLUX_SHA }}
+          token: ${{ secrets.FOLOSCALE_SOURCE_TOKEN }}
+          path: .sources/miniflux-folo
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.4
+          cache: false
+      - name: Check and build pinned Miniflux
+        run: |
+          test "$(git -C .sources/miniflux-folo rev-parse HEAD)" = "$FOLOSCALE_MINIFLUX_SHA"
+          go -C .sources/miniflux-folo test -timeout 120s ./...
+          go -C .sources/miniflux-folo vet ./...
+          CGO_ENABLED=0 go -C .sources/miniflux-folo build -trimpath -o "$RUNNER_TEMP/miniflux" .
+          echo "FOLOSCALE_BIN=$RUNNER_TEMP/miniflux" >> "$GITHUB_ENV"
+          docker exec "${{ job.services.postgres.id }}" createdb -U postgres second
+      - run: pnpm --filter @follow/web... --filter Folo --filter folocli... install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter Folo exec playwright install --with-deps chromium
+      - run: pnpm --filter folocli build
       - name: Build static Web bundle and checksum
         env:
           VITE_API_URL: https://api.folo.is
@@ -46,7 +85,17 @@ jobs:
           cd ../../../../build-artifacts
           sha256sum folo-web.zip | tee SHA256SUMS
           printf '%s\n' "$GITHUB_SHA" > COMMIT
-          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$FOLOSCALE_MINIFLUX_SHA" > MINIFLUX_COMMIT
+      - name: Verify the extracted ZIP with Chromium and Miniflux
+        env:
+          FOLO_WEB_ALL_UI: "1"
+        run: |
+          (cd build-artifacts && sha256sum -c SHA256SUMS)
+          mkdir "$RUNNER_TEMP/folo-web"
+          unzip -q build-artifacts/folo-web.zip -d "$RUNNER_TEMP/folo-web"
+          export FOLOSCALE_WEB_CLI="$GITHUB_WORKSPACE/apps/cli/dist/index.js"
+          node scripts/test-foloscale-web.mjs "$RUNNER_TEMP/folo-web"
+          cat build-artifacts/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: folo-web
@@ -61,9 +110,13 @@ jobs:
     timeout-minutes: 55
     env:
       FOLOSCALE_DESKTOP: "1"
-      FOLOSCALE_MINIFLUX_SHA: d275f8bf98f9ab3c36848aab5c0e44d35ec35ffa
-      FOLOSCALE_SOURCE_TOKEN_SET: ${{ secrets.FOLOSCALE_SOURCE_TOKEN != '' }}
     steps:
+      - name: Require the Miniflux source credential
+        shell: pwsh
+        run: |
+          if ($env:FOLOSCALE_SOURCE_TOKEN_SET -ne 'true') {
+            throw 'FOLOSCALE_SOURCE_TOKEN is required for live Windows acceptance.'
+          }
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -83,6 +136,7 @@ jobs:
       - name: Build and package with Electron Forge
         working-directory: apps/desktop
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           pnpm update:main-hash
           pnpm build:electron-vite
           pnpm build:electron-forge --arch=x64 --platform=win32
@@ -93,9 +147,6 @@ jobs:
           if ($files.Count -ne 1) { throw "Expected one Squirrel x64 installer, found $($files.Count)" }
           New-Item -ItemType Directory -Path build-artifacts | Out-Null
           Copy-Item $files[0].FullName build-artifacts/FoloScale-Windows-x64-Setup.exe
-          $hash = (Get-FileHash build-artifacts/FoloScale-Windows-x64-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  FoloScale-Windows-x64-Setup.exe" | Tee-Object -FilePath build-artifacts/SHA256SUMS | Add-Content $env:GITHUB_STEP_SUMMARY
-          $env:GITHUB_SHA | Set-Content build-artifacts/COMMIT
       - name: Install the x64 executable on Windows
         shell: pwsh
         run: |
@@ -109,15 +160,7 @@ jobs:
           "FOLOSCALE_INSTALLED_EXE=$($app[0].FullName)" | Add-Content $env:GITHUB_ENV
       - name: Launch installed app and check GUI
         run: node scripts/test-foloscale-electron.mjs
-      - uses: actions/upload-artifact@v7
-        with:
-          name: folo-windows-x64
-          path: build-artifacts/
-          if-no-files-found: error
-          retention-days: 90
-          compression-level: 0
       - name: Checkout pinned Miniflux for live Windows acceptance
-        if: env.FOLOSCALE_SOURCE_TOKEN_SET == 'true'
         uses: actions/checkout@v7
         with:
           repository: EiraWalker/miniflux-folo
@@ -125,18 +168,25 @@ jobs:
           token: ${{ secrets.FOLOSCALE_SOURCE_TOKEN }}
           path: .sources/miniflux-folo
           persist-credentials: false
-      - if: env.FOLOSCALE_SOURCE_TOKEN_SET == 'true'
-        uses: actions/setup-go@v6
+      - uses: actions/setup-go@v6
         with:
           go-version: 1.27.4
           cache: false
       - name: Run installed Electron against real Miniflux and PostgreSQL
-        if: env.FOLOSCALE_SOURCE_TOKEN_SET == 'true'
         shell: pwsh
+        timeout-minutes: 20
         run: pwsh -File scripts/test-foloscale-windows.ps1
-      - name: Record live acceptance prerequisite
-        if: env.FOLOSCALE_SOURCE_TOKEN_SET != 'true'
+      - name: Record the verified installer checksum and commits
         shell: pwsh
         run: |
-          echo "::warning::Live Windows acceptance needs FOLOSCALE_SOURCE_TOKEN with read-only Contents for EiraWalker/miniflux-folo. The installer and native launch smoke test ran above."
-          "Live Miniflux acceptance was skipped because the private source credential was unavailable." | Add-Content $env:GITHUB_STEP_SUMMARY
+          $hash = (Get-FileHash build-artifacts/FoloScale-Windows-x64-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  FoloScale-Windows-x64-Setup.exe" | Tee-Object -FilePath build-artifacts/SHA256SUMS | Add-Content $env:GITHUB_STEP_SUMMARY
+          $env:GITHUB_SHA | Set-Content build-artifacts/COMMIT
+          $env:FOLOSCALE_MINIFLUX_SHA | Set-Content build-artifacts/MINIFLUX_COMMIT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folo-windows-x64
+          path: build-artifacts/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
