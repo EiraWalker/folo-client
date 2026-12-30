@@ -17,7 +17,7 @@ for (const [key, replacement] of [
   if (!literal.test(configured)) throw new Error(`Build with ${key} set before running this script.`)
   configured = configured.replace(literal, (_literal, property) => property + replacement)
 }
-configured = configured.replace('</script>', 'globalThis.__followEnv.VITE_FOLOSCALE="true";</script>')
+configured = configured.replace('</script>', ';globalThis.__followEnv.VITE_FOLOSCALE="true";</script>')
 const link = '<a id="foloscale-server-settings" href="/folo/connect" style="position:fixed;right:1rem;bottom:1rem;z-index:50;padding:.45rem .7rem;background:Canvas;color:CanvasText;border:1px solid ButtonBorder;border-radius:.45rem;font:13px system-ui">Server settings</a>'
 const updated = source.replace(injector, () => configured).replace("</body>", link + "</body>")
 await writeFile(index, updated)
