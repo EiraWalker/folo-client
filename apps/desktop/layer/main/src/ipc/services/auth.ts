@@ -73,6 +73,9 @@ export class AuthService extends IpcService {
 
   private async applySessionToken(token: string): Promise<void> {
     const mainWindow = WindowManager.getMainWindow()
+    if (env.VITE_FOLOSCALE === "true" && !/^fs_[a-zA-Z0-9_-]{43}$/.test(token)) {
+      throw new Error("A FoloScale session token is required")
+    }
     if (!mainWindow || !token) {
       return
     }

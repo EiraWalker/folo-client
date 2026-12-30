@@ -1,3 +1,4 @@
+import Constants from "expo-constants"
 import { expoClient, getSetCookie, storageAdapter } from "@better-auth/expo/client"
 import type { BaseAuthPlugins } from "@follow/shared/auth"
 import { baseAuthPlugins } from "@follow/shared/auth"
@@ -155,7 +156,7 @@ const plugins = [
     },
   }),
   expoClient({
-    scheme: "folo",
+    scheme: Constants.expoConfig?.extra?.foloscaleScheme ?? "folo",
     storagePrefix,
     storage: authCookieStorage,
   }),

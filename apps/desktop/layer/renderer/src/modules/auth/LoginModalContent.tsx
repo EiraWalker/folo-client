@@ -6,6 +6,7 @@ import { MotionButtonBase } from "@follow/components/ui/button/index.js"
 import { useIsDark } from "@follow/hooks"
 import { IN_ELECTRON } from "@follow/shared"
 import type { LoginRuntime } from "@follow/shared/auth"
+import { env } from "@follow/shared/env.desktop"
 import { stopPropagation } from "@follow/utils/dom"
 import { cn } from "@follow/utils/utils"
 import { m } from "motion/react"
@@ -19,6 +20,8 @@ import { useAuthProviders } from "~/queries/users"
 
 import { LoginWithPassword, RegisterForm } from "./Form"
 import { TokenModalContent } from "./TokenModal"
+
+const selfHosted = env.VITE_FOLOSCALE === "true"
 
 interface LoginModalContentProps {
   runtime: LoginRuntime
@@ -62,8 +65,8 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
     [effectiveProviders, isLoading],
   )
 
-  const [isRegister, setIsRegister] = useState(true)
-  const [isEmail, setIsEmail] = useState(false)
+  const [isRegister, setIsRegister] = useState(!selfHosted)
+  const [isEmail, setIsEmail] = useState(selfHosted)
 
   const handleOpenLegal = (type: "privacy" | "tos") => {
     const path = {
@@ -85,7 +88,7 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
   const isDark = useIsDark()
 
   const handleLoginStateChange = (state: "register" | "login") => {
-    setIsRegister(state === "register")
+    if (!selfHosted) setIsRegister(state === "register")
   }
 
   const [lastMethod, setLastMethod] = useState<string | null>(null)
@@ -108,7 +111,7 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
 
   const Inner = (
     <>
-      {isEmail && (
+      {isEmail && !selfHosted && (
         <m.div
           className="absolute -left-3 top-0 z-30"
           initial={{ opacity: 0, x: -10 }}

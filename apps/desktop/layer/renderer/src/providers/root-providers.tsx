@@ -91,7 +91,7 @@ const Devtools = () =>
 const RecaptchaProvider: FC<PropsWithChildren> = ({ children }) => {
   const siteKey = env.VITE_RECAPTCHA_V3_SITE_KEY
 
-  if (!siteKey) {
+  if (!siteKey || env.VITE_FOLOSCALE === "true") {
     return children
   }
 

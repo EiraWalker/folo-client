@@ -1,5 +1,5 @@
 import type { env, envProfileMap } from "@follow/shared/env.rn"
-import { getEnvProfiles__dangerously } from "@follow/shared/env.rn"
+import { getEnvProfiles__dangerously, selfHostedEnv } from "@follow/shared/env.rn"
 import type { JotaiSyncStorage } from "@follow/utils"
 import { createAtomHooks } from "@follow/utils"
 import { atomWithStorage } from "jotai/utils"
@@ -43,6 +43,7 @@ export const proxyEnv = new Proxy(
   {},
   {
     get(target, prop) {
+      if (selfHostedEnv) return selfHostedEnv[prop as keyof typeof selfHostedEnv]
       const profile = getEnvProfile() as keyof typeof envProfileMap
       const envProfiles = getEnvProfiles__dangerously()
       const envMap = envProfiles[profile]
@@ -53,7 +54,7 @@ export const proxyEnv = new Proxy(
 ) as any as typeof env
 
 export const setEnvProfile = (profile: keyof typeof envProfileMap) => {
-  if (getForcedEnvProfile()) return
+  if (selfHostedEnv || getForcedEnvProfile()) return
 
   const currentProfile = getEnvProfile()
   if (currentProfile === profile) return

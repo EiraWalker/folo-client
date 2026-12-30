@@ -1,9 +1,11 @@
+import { selfHostedEnv } from "@follow/shared/env.rn"
 import { getLimitedUseToken } from "@react-native-firebase/app-check"
 
 import { initializeAppCheck } from "../initialize/app-check"
 import { getAppCheckTokenWhenReady } from "./app-check-token"
 
 export async function getTokenHeaders() {
+  if (selfHostedEnv) return {}
   let token = ""
   try {
     const appCheckToken = await getAppCheckTokenWhenReady(() =>

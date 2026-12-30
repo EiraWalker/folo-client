@@ -211,7 +211,7 @@ export function LoginWithPassword({
       ...(recaptchaToken ? { "x-token": `r3:${recaptchaToken}` } : {}),
     }
 
-    if (!IN_ELECTRON && (!values.password || values.password.trim() === "")) {
+    if (env.VITE_FOLOSCALE !== "true" && !IN_ELECTRON && !values.password?.trim()) {
       const result = await loginHandler("magicLink", runtime, {
         email: values.email,
         headers,
@@ -323,7 +323,7 @@ export function LoginWithPassword({
             <FormItem className="mt-4">
               <FormLabel className="flex items-center justify-between">
                 <span>
-                  {IN_ELECTRON
+                  {IN_ELECTRON || env.VITE_FOLOSCALE === "true"
                     ? t("login.password")
                     : `${t("login.password")} (${t("login.password_optional")})`}
                 </span>

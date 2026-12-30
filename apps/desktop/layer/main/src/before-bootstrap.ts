@@ -1,7 +1,12 @@
+import { env } from "@follow/shared/env.desktop"
 import { app, protocol } from "electron"
 import path from "pathe"
 
 import { e2eUserDataDir } from "./env"
+
+if (env.VITE_FOLOSCALE === "true" && !e2eUserDataDir) {
+  throw new Error("Start the self-hosted Folo build with an isolated FoloScale profile")
+}
 
 if (e2eUserDataDir) {
   app.setPath("userData", e2eUserDataDir)

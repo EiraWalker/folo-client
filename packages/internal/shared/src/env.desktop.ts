@@ -9,6 +9,7 @@ import { DEFAULT_VALUES } from "./env.common"
 export const env = createEnv({
   clientPrefix: "VITE_",
   client: {
+    VITE_FOLOSCALE: z.enum(["true", "false"]).default("false"),
     VITE_WEB_URL: z.string().url().default(DEFAULT_VALUES.PROD.WEB_URL),
     VITE_API_URL: z.string().default(DEFAULT_VALUES.PROD.API_URL),
     VITE_OTA_URL: z.string().url().default(DEFAULT_VALUES.PROD.OTA_URL),
