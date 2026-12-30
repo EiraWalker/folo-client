@@ -164,7 +164,10 @@ export async function runAcceptance({
     }
     await login.fill(email)
     await visible("login-password-input").fill(password)
+    const reloaded = getPage().waitForEvent("domcontentloaded", { timeout: 35_000 })
+    void reloaded.catch(() => {})
     await visible("login-submit").click()
+    await reloaded
     await expect(visible("profile-menu-trigger")).toBeVisible({ timeout: 35_000 })
     await expect
       .poll(async () =>
@@ -174,6 +177,7 @@ export async function runAcceptance({
       )
       .toBe(true)
 
+    console.log("Electron restarted on the custom origin and signed in with a Miniflux user.")
     await navigate("/rsshub")
     await getPage()
       .getByRole("button", { name: /add new instance/i })
@@ -202,7 +206,7 @@ export async function runAcceptance({
       await expect(visible("feed-form-submit")).toBeHidden({ timeout: 15_000 })
     }
     console.log(
-      "Windows Electron configured RSSHub and followed 31 RSSHub routes and ordinary RSS in the GUI.",
+      "Electron configured RSSHub and followed 31 RSSHub routes and ordinary RSS in the GUI.",
     )
 
     await navigate("/timeline/articles/all/pending")
@@ -269,6 +273,12 @@ export async function runAcceptance({
     await serverSettings()
     await switchServer(null)
     assert.equal(
+      (await getBrowser().contexts()[0].cookies(first.origin)).some((cookie) =>
+        cookie.value.startsWith("fs_"),
+      ),
+      false,
+    )
+    assert.equal(
       await getPage().evaluate(() => localStorage.getItem("fixture-official-storage")),
       "official",
     )
@@ -282,7 +292,7 @@ export async function runAcceptance({
     await navigate("/timeline/articles/all/pending")
     await expect(row()).toHaveAttribute("data-read", "true")
     console.log(
-      "Windows Electron verified native feeds, read and starred persistence, profile isolation, and restore.",
+      "Electron verified native feeds, read and starred persistence, profile isolation, and restore.",
     )
   } finally {
     await Promise.all([stop(first?.child), stop(second?.child)])

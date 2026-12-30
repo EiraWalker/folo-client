@@ -36,7 +36,7 @@ async function launch() {
     [
       `--remote-debugging-port=${port}`,
       "--remote-debugging-address=127.0.0.1",
-      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
       "--no-proxy-server",
       "--lang=en-US",
     ],
@@ -49,17 +49,18 @@ async function launch() {
 }
 async function attach() {
   const deadline = Date.now() + 45_000
-  while (Date.now() < deadline) {
-    if (
-      await fetch(`${endpoint}/json/version`).then(
-        (r) => r.ok,
-        () => false,
-      )
-    )
-      break
-    await delay(200)
+  let lastError
+  browser = undefined
+  while (!browser && Date.now() < deadline) {
+    try {
+      const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(1000) })
+      if (response.ok) browser = await chromium.connectOverCDP(endpoint, { timeout: 3000 })
+    } catch (error) {
+      lastError = error
+    }
+    if (!browser) await delay(200)
   }
-  browser = await chromium.connectOverCDP(endpoint, { timeout: 10_000 })
+  if (!browser) throw new Error("Electron DevTools did not reopen", { cause: lastError })
   const context = browser.contexts()[0]
   page =
     context.pages().find((candidate) => candidate.url().startsWith("app://")) ??
@@ -92,9 +93,12 @@ async function switchServer(api) {
     await visible("foloscale-web-url").fill(api)
     await button("Check connection").click()
     await expect(visible("foloscale-server-result")).toHaveText("Connected to FoloScale.")
-    await button("Save and restart").click()
-  } else {
-    await button("Restore official servers").click()
+  }
+  try {
+    await button(api ? "Save and restart" : "Restore official servers").click({ noWaitAfter: true })
+  } catch (error) {
+    // The window may close before Playwright receives the click acknowledgement.
+    if (!/Target page, context or browser has been closed/.test(String(error))) throw error
   }
   await disconnected
   await attach()
@@ -128,11 +132,17 @@ try {
       attach,
     })
   }
+} catch (error) {
+  console.error(error)
+  process.exitCode = 1
 } finally {
-  // Closing Chromium over CDP also closes any app launched by the restart operation.
+  // The app may exit before it acknowledges Browser.close.
   if (page && browser?.isConnected()) {
-    const cdp = await browser.newBrowserCDPSession().catch(() => null)
-    await cdp?.send("Browser.close").catch(() => {})
+    const closeBrowser = async () => {
+      const cdp = await browser.newBrowserCDPSession()
+      await cdp.send("Browser.close")
+    }
+    await Promise.race([closeBrowser().catch(() => {}), delay(3000)])
   }
   if (child?.exitCode === null) child.kill()
   await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
