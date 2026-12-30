@@ -77,6 +77,7 @@ const button = (name) =>
   page.getByRole("button", { name, exact: true }).filter({ visible: true }).last()
 
 async function serverSettings() {
+  await page.waitForFunction(() => typeof window.router?.showSettings === "function")
   if (!(await visible("foloscale-server-settings").isVisible())) {
     const login = visible("login-button")
     if (await login.isVisible()) await login.click()
