@@ -32,6 +32,18 @@ const api = {
   isWindowsStore: Boolean((process as typeof process & { windowsStore?: boolean }).windowsStore),
 }
 
+const profileArgument = process.argv.find((arg) => arg.startsWith("--foloscale-profile="))
+if (profileArgument) {
+  const profile = JSON.parse(
+    Buffer.from(profileArgument.slice("--foloscale-profile=".length), "base64url").toString("utf8"),
+  )
+  if (process.contextIsolated) {
+    contextBridge.exposeInMainWorld("__foloscaleDesktop", profile)
+  } else {
+    Object.defineProperty(globalThis, "__foloscaleDesktop", { value: profile })
+  }
+}
+
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise
 // just add to the DOM global.

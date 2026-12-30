@@ -2,12 +2,14 @@ import { Auth } from "@follow/shared/auth"
 import { buildBetterAuthSessionTokenCookieHeader } from "@follow/shared/auth-cookie"
 import { IN_ELECTRON } from "@follow/shared/constants"
 import { env } from "@follow/shared/env.desktop"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { APP_LANGUAGE_HEADER, createDesktopAPIHeaders } from "@follow/utils/headers"
 import PKG from "@pkg"
 
 import { getGeneralSettings } from "~/atoms/settings/general"
 
 import { getAuthSessionToken } from "./client-session"
+import { fetchWithElectronAuth } from "./electron-auth-fetch"
 
 const headers = createDesktopAPIHeaders({ version: PKG.version })
 
@@ -16,6 +18,12 @@ const auth = new Auth({
   webURL: env.VITE_WEB_URL,
   fetchOptions: {
     headers,
+    ...(getFoloScaleDesktop()?.custom
+      ? {
+          customFetchImpl: (input: RequestInfo | URL, options?: RequestInit) =>
+            fetchWithElectronAuth(new Request(input, options)),
+        }
+      : {}),
     onRequest: (context) => {
       // Read per request, so emails follow a language switched after start-up.
       context.headers.set(APP_LANGUAGE_HEADER, getGeneralSettings().language)

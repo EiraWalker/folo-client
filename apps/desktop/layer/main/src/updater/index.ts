@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url"
 
 import { callWindowExpose } from "@follow/shared/bridge"
 import { DEV } from "@follow/shared/constants"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { version as appVersion } from "@pkg"
 import log from "electron-log"
 import type { AppUpdater } from "electron-updater"
@@ -41,7 +42,7 @@ class FollowUpdater {
     private readonly autoUpdater: AppUpdater,
     private readonly renderer = rendererUpdater,
   ) {
-    this.disabled = !appUpdaterConfig.enableAppUpdate
+    this.disabled = !!getFoloScaleDesktop() || !appUpdaterConfig.enableAppUpdate
   }
 
   register() {

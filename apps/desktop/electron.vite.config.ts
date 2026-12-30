@@ -26,6 +26,7 @@ export default defineConfig({
     },
     define: {
       ELECTRON: "true",
+      FOLOSCALE_DESKTOP: JSON.stringify(process.env.FOLOSCALE_DESKTOP === "1"),
       GIT_COMMIT_HASH: JSON.stringify(getGitHash()),
     },
   },

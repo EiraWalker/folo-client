@@ -5,6 +5,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
 import { DEFAULT_VALUES } from "./env.common"
+import { getFoloScaleDesktop } from "./foloscale-desktop"
 
 export const env = createEnv({
   clientPrefix: "VITE_",
@@ -38,13 +39,14 @@ function metaEnvIsEmpty() {
 }
 
 function getRuntimeEnv() {
-  try {
-    if (metaEnvIsEmpty()) {
-      return process.env
-    }
-    return injectExternalEnv(import.meta.env)
-  } catch {
-    return process.env
+  const base = metaEnvIsEmpty() ? process.env : injectExternalEnv(import.meta.env)
+  const desktop = getFoloScaleDesktop()
+  if (!desktop) return base
+  return {
+    ...base,
+    VITE_API_URL: desktop.server.api,
+    VITE_WEB_URL: desktop.server.web,
+    VITE_FOLOSCALE: desktop.custom ? "true" : "false",
   }
 }
 

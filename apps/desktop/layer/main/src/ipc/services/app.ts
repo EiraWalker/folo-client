@@ -9,6 +9,8 @@ import path from "pathe"
 
 import { START_IN_TRAY_ARGS } from "~/constants/app"
 import { isMacOS } from "~/env"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
+
 import { filePathToAppUrl } from "~/helper"
 import { getCacheDir, getCacheSize } from "~/lib/cleaner"
 import { setRendererReady } from "~/lib/deep-link"
@@ -78,7 +80,7 @@ export class AppService extends IpcService {
   rendererUpdateReload(): void {
     const __dirname = fileURLToPath(new URL(".", import.meta.url))
     const allWindows = BrowserWindow.getAllWindows()
-    const dynamicRenderEntry = loadDynamicRenderEntry()
+    const dynamicRenderEntry = getFoloScaleDesktop() ? undefined : loadDynamicRenderEntry()
 
     const appLoadEntry = dynamicRenderEntry || path.resolve(__dirname, "../renderer/index.html")
     logger.info("appLoadEntry", appLoadEntry)

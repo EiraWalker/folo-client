@@ -5,6 +5,9 @@ import { IpcMethod, IpcService } from "electron-ipc-decorator"
 
 import { WindowManager } from "~/manager/window"
 
+import type { FoloScaleServer } from "@follow/shared/foloscale-desktop"
+
+import { checkServer, switchServer } from "../../lib/foloscale-server"
 import { setProxyConfig, updateProxy } from "../../lib/proxy"
 import { store } from "../../lib/store"
 import { getTrayConfig, setTrayConfig } from "../../lib/tray"
@@ -19,6 +22,16 @@ interface SetLoginItemSettingsInput {
 
 export class SettingService extends IpcService {
   static override readonly groupName = "setting"
+
+  @IpcMethod()
+  checkFoloScaleServer(input: FoloScaleServer) {
+    return checkServer(input)
+  }
+
+  @IpcMethod()
+  async switchFoloScaleServer(input: FoloScaleServer | null) {
+    await switchServer(input)
+  }
 
   @IpcMethod()
   getLoginItemSettings(): Electron.LoginItemSettings {

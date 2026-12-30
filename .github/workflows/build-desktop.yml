@@ -40,6 +40,7 @@ env:
 jobs:
   release:
     if: >-
+      github.repository == 'RSSNext/Folo' &&
       github.secret_source != 'None' &&
       (
         github.event_name != 'push' ||
@@ -406,7 +407,7 @@ jobs:
             apps/desktop/dist/*.tar.gz
 
   publish-release:
-    if: github.secret_source != 'None' && needs.release.result == 'success' && (github.event.inputs.tag_version == 'true' || github.ref_type == 'tag')
+    if: github.repository == 'RSSNext/Folo' && github.secret_source != 'None' && needs.release.result == 'success' && (github.event.inputs.tag_version == 'true' || github.ref_type == 'tag')
     needs: release
     runs-on: ubuntu-latest
 

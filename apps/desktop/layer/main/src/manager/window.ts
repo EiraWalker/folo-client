@@ -4,6 +4,7 @@ import { is } from "@electron-toolkit/utils"
 import { LEGACY_APP_PROTOCOL } from "@follow/shared"
 import { callWindowExpose, WindowState } from "@follow/shared/bridge"
 import { APP_PROTOCOL, DEV } from "@follow/shared/constants"
+import { FOLOSCALE_PROTOCOL } from "@follow/shared/foloscale-desktop"
 import type { BrowserWindowConstructorOptions } from "electron"
 import { BrowserWindow, screen, shell } from "electron"
 import type { Event } from "electron/main"
@@ -11,7 +12,8 @@ import path from "pathe"
 
 import { isMacOS, isWindows } from "~/env"
 import { filePathToAppUrl, getIconPath } from "~/helper"
-import { setRendererReady } from "~/lib/deep-link"
+import { openDeepLink, setRendererReady } from "~/lib/deep-link"
+import { desktopProfile } from "~/lib/foloscale-server"
 import { t } from "~/lib/i18n"
 import { store } from "~/lib/store"
 import { getTrayConfig } from "~/lib/tray"
@@ -53,6 +55,7 @@ class WindowManagerStatic {
       "https",
       LEGACY_APP_PROTOCOL,
       APP_PROTOCOL,
+      FOLOSCALE_PROTOCOL,
       "file",
       "code",
       "cursor",
@@ -128,6 +131,10 @@ class WindowManagerStatic {
         return { action: "deny" }
       }
 
+      if (protocol === FOLOSCALE_PROTOCOL && desktopProfile) {
+        openDeepLink(details.url)
+        return { action: "deny" }
+      }
       if (isIgnoredProtocol(protocol)) {
         logger.warn("Blocked window.open for ignored protocol", {
           protocol,
@@ -179,6 +186,11 @@ class WindowManagerStatic {
       if (protocol === "app" || protocol === "file") {
         logger.warn("Blocked navigation to a local page", { url })
         e.preventDefault()
+        return
+      }
+      if (desktopProfile && [FOLOSCALE_PROTOCOL, APP_PROTOCOL, LEGACY_APP_PROTOCOL].includes(protocol)) {
+        e.preventDefault()
+        if (protocol === FOLOSCALE_PROTOCOL) openDeepLink(url)
         return
       }
       // Chromium hands deep links and editor links to the system, and the page stays
@@ -381,10 +393,13 @@ class WindowManagerStatic {
       webPreferences: {
         preload: this.config.windowPreferences.preloadScript,
         sandbox: false,
-        webviewTag: true,
+        webviewTag: !desktopProfile,
         webSecurity: !DEV,
         nodeIntegration: true,
         contextIsolation: false,
+        additionalArguments: desktopProfile
+          ? [`--foloscale-profile=${Buffer.from(JSON.stringify(desktopProfile)).toString("base64url")}`]
+          : [],
       },
       ...this.getPlatformSpecificWindowConfig(),
     }
@@ -404,7 +419,7 @@ class WindowManagerStatic {
       logger.log(process.env["ELECTRON_RENDERER_URL"] + (options?.extraPath || ""))
     } else {
       // Production entry
-      const dynamicRenderEntry = loadDynamicRenderEntry()
+      const dynamicRenderEntry = desktopProfile ? undefined : loadDynamicRenderEntry()
       if (dynamicRenderEntry) logger.info("load dynamic render entry", dynamicRenderEntry)
       const appLoadFileEntry =
         dynamicRenderEntry || path.resolve(__dirname, "../renderer/index.html")

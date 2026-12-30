@@ -2,6 +2,7 @@ import { PushReceiver } from "@eneris/push-receiver"
 import { callWindowExpose } from "@follow/shared/bridge"
 import { APP_PROTOCOL, DEV, LEGACY_APP_PROTOCOL } from "@follow/shared/constants"
 import { env } from "@follow/shared/env.desktop"
+import { FOLOSCALE_PROTOCOL, getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { app, nativeTheme, Notification, shell } from "electron"
 import contextMenu from "electron-context-menu"
 import path from "pathe"
@@ -73,7 +74,7 @@ class AppManagerStatic {
     // The links of the installed app, e.g. sign-in callbacks, would open this test build
     if (isTestRun) return
 
-    const protocols = [LEGACY_APP_PROTOCOL, APP_PROTOCOL]
+    const protocols = getFoloScaleDesktop() ? [FOLOSCALE_PROTOCOL] : [LEGACY_APP_PROTOCOL, APP_PROTOCOL]
 
     for (const protocolName of protocols) {
       if (process.defaultApp) {
@@ -110,7 +111,7 @@ class AppManagerStatic {
   }
 
   private async registerPushNotifications() {
-    if (!env.VITE_FIREBASE_CONFIG) {
+    if (!env.VITE_FIREBASE_CONFIG || getFoloScaleDesktop()?.custom) {
       return
     }
 

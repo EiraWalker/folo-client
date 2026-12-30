@@ -1,4 +1,5 @@
 import { APP_PROTOCOL, LEGACY_APP_PROTOCOL } from "@follow/shared/constants"
+import { FOLOSCALE_PROTOCOL, getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 
 // Deep links can reach the main process before the renderer can take them: at a cold start, as
 // a launch argument on Windows and Linux or an `open-url` event on macOS, and while the main
@@ -9,7 +10,10 @@ let isRendererReady = false
 let pendingUrls: string[] = []
 let handleUrl: ((url: string) => void) | null = null
 
-const deepLinkPrefixes = [APP_PROTOCOL, LEGACY_APP_PROTOCOL].map((protocol) => `${protocol}://`)
+const deepLinkPrefixes = (getFoloScaleDesktop()
+  ? [FOLOSCALE_PROTOCOL]
+  : [APP_PROTOCOL, LEGACY_APP_PROTOCOL]
+).map((protocol) => `${protocol}://`)
 
 export const isDeepLink = (value: string) =>
   deepLinkPrefixes.some((prefix) => value.toLowerCase().startsWith(prefix))

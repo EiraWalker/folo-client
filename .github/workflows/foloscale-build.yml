@@ -1,0 +1,135 @@
+name: FoloScale Web and Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [foloscale-dev]
+    tags: ["foloscale-build-v*"]
+
+permissions:
+  contents: read
+
+env:
+  NODE_OPTIONS: --max-old-space-size=8192
+
+jobs:
+  web:
+    if: github.repository == 'EiraWalker/folo-client'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm --filter @follow/web... --filter Folo install --frozen-lockfile --ignore-scripts
+      - name: Build static Web bundle and checksum
+        env:
+          VITE_API_URL: https://api.folo.is
+          VITE_WEB_URL: https://app.folo.is
+        run: |
+          pnpm --filter Folo build:web
+          node scripts/prepare-foloscale-web.mjs
+          test -s apps/desktop/out/web/index.html
+          test -n "$(find apps/desktop/out/web/assets -name '*.js' -print -quit)"
+          mkdir build-artifacts
+          cd apps/desktop/out/web
+          zip -q -r ../../../../build-artifacts/folo-web.zip .
+          cd ../../../../build-artifacts
+          sha256sum folo-web.zip | tee SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > COMMIT
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folo-web
+          path: build-artifacts/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+
+  windows:
+    if: github.repository == 'EiraWalker/folo-client'
+    runs-on: windows-2025
+    timeout-minutes: 55
+    env:
+      FOLOSCALE_DESKTOP: "1"
+      FOLOSCALE_MINIFLUX_SHA: d275f8bf98f9ab3c36848aab5c0e44d35ec35ffa
+      FOLOSCALE_SOURCE_TOKEN_SET: ${{ secrets.FOLOSCALE_SOURCE_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build workspace packages
+        run: pnpm run build:packages
+      - name: Check desktop TypeScript
+        run: pnpm --filter @follow/electron-main --filter @follow/web typecheck
+      - name: Build and package with Electron Forge
+        working-directory: apps/desktop
+        run: |
+          pnpm update:main-hash
+          pnpm build:electron-vite
+          pnpm build:electron-forge --arch=x64 --platform=win32
+      - name: Stage the unsigned installer
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem apps/desktop/out/make/squirrel.windows/x64 -Filter '*.exe')
+          if ($files.Count -ne 1) { throw "Expected one Squirrel x64 installer, found $($files.Count)" }
+          New-Item -ItemType Directory -Path build-artifacts | Out-Null
+          Copy-Item $files[0].FullName build-artifacts/FoloScale-Windows-x64-Setup.exe
+          $hash = (Get-FileHash build-artifacts/FoloScale-Windows-x64-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  FoloScale-Windows-x64-Setup.exe" | Tee-Object -FilePath build-artifacts/SHA256SUMS | Add-Content $env:GITHUB_STEP_SUMMARY
+          $env:GITHUB_SHA | Set-Content build-artifacts/COMMIT
+      - name: Install the x64 executable on Windows
+        shell: pwsh
+        run: |
+          $installer = (Resolve-Path build-artifacts/FoloScale-Windows-x64-Setup.exe).Path
+          if ((Get-AuthenticodeSignature $installer).Status -ne 'NotSigned') { throw 'Unexpected installer signature' }
+          $install = Start-Process -FilePath $installer -ArgumentList '--silent' -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Squirrel installer exited with $($install.ExitCode)" }
+          $app = @(Get-ChildItem "$env:LOCALAPPDATA/FoloScale/app-*/FoloScale.exe")
+          if ($app.Count -ne 1) { throw "Expected one installed FoloScale.exe, found $($app.Count)" }
+          Stop-Process -Name FoloScale -ErrorAction SilentlyContinue
+          "FOLOSCALE_INSTALLED_EXE=$($app[0].FullName)" | Add-Content $env:GITHUB_ENV
+      - name: Launch installed app and check GUI
+        run: node scripts/test-foloscale-electron.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folo-windows-x64
+          path: build-artifacts/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+      - name: Checkout pinned Miniflux for live Windows acceptance
+        if: env.FOLOSCALE_SOURCE_TOKEN_SET == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: EiraWalker/miniflux-folo
+          ref: ${{ env.FOLOSCALE_MINIFLUX_SHA }}
+          token: ${{ secrets.FOLOSCALE_SOURCE_TOKEN }}
+          path: .sources/miniflux-folo
+          persist-credentials: false
+      - if: env.FOLOSCALE_SOURCE_TOKEN_SET == 'true'
+        uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.4
+          cache: false
+      - name: Run installed Electron against real Miniflux and PostgreSQL
+        if: env.FOLOSCALE_SOURCE_TOKEN_SET == 'true'
+        shell: pwsh
+        run: pwsh -File scripts/test-foloscale-windows.ps1
+      - name: Record live acceptance prerequisite
+        if: env.FOLOSCALE_SOURCE_TOKEN_SET != 'true'
+        shell: pwsh
+        run: |
+          echo "::warning::Live Windows acceptance needs FOLOSCALE_SOURCE_TOKEN with read-only Contents for EiraWalker/miniflux-folo. The installer and native launch smoke test ran above."
+          "Live Miniflux acceptance was skipped because the private source credential was unavailable." | Add-Content $env:GITHUB_STEP_SUMMARY

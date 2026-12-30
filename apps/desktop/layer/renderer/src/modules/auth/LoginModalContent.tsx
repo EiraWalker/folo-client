@@ -16,6 +16,7 @@ import { Trans, useTranslation } from "react-i18next"
 import { useCurrentModal, useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { authClient, loginHandler } from "~/lib/auth"
 import { useSession } from "~/queries/auth"
+import { FoloScaleServerSettingsButton } from "~/modules/settings/FoloScaleServer"
 import { useAuthProviders } from "~/queries/users"
 
 import { LoginWithPassword, RegisterForm } from "./Form"
@@ -266,6 +267,12 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {IN_ELECTRON && (
+        <div className="mt-4 text-center">
+          <FoloScaleServerSettingsButton />
         </div>
       )}
 

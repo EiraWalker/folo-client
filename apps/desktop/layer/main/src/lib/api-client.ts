@@ -1,4 +1,5 @@
 import { env } from "@follow/shared/env.desktop"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { createDesktopAPIHeaders } from "@follow/utils/headers"
 import { FollowClient } from "@follow-app/client-sdk"
 import PKG, { mainHash, version as appVersion } from "@pkg"
@@ -22,6 +23,7 @@ export const followClient = new FollowClient({
     net.fetch(input.toString(), {
       ...options,
       credentials: "omit",
+      ...(getFoloScaleDesktop() ? { redirect: "error" as const } : {}),
       cache: "no-store",
     }),
 })

@@ -7,6 +7,6 @@ import { BootstrapManager } from "./manager/bootstrap"
 console.info("[main] device id:", DEVICE_ID)
 if (squirrelStartup) {
   app.quit()
+} else {
+  BootstrapManager.start()
 }
-
-BootstrapManager.start()

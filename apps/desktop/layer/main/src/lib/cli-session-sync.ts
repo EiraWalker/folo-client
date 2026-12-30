@@ -4,9 +4,10 @@ import { homedir } from "node:os"
 import { promisify } from "node:util"
 
 import { env } from "@follow/shared/env.desktop"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { createAuthRequestOriginHeaders, createDesktopAPIHeaders } from "@follow/utils/headers"
 import PKG from "@pkg"
-import { net } from "electron"
+import { app, net } from "electron"
 import { join } from "pathe"
 
 import { WindowManager } from "~/manager/window"
@@ -23,7 +24,9 @@ import { store } from "./store"
 const execFileAsync = promisify(execFile)
 export const CLI_NPM_PACKAGE_NAME = "folocli"
 const CLI_NPX_PACKAGE_SPEC = `${CLI_NPM_PACKAGE_NAME}@latest`
-const CLI_CONFIG_DIR = join(homedir(), ".folo")
+const CLI_CONFIG_DIR = getFoloScaleDesktop()
+  ? join(app.getPath("userData"), "cli")
+  : join(homedir(), ".folo")
 const CLI_CONFIG_PATH = join(CLI_CONFIG_DIR, "config.json")
 
 const getCliSyncRequestHeaders = (additionalHeaders?: Record<string, string>) => ({
@@ -80,7 +83,10 @@ const normalizeCliToken = (token: string | undefined) => {
 
 export const getCliInstallCommand = () => `npx --yes ${CLI_NPX_PACKAGE_SPEC} --help`
 
-export const getCliLoginCommand = () => `npx --yes ${CLI_NPX_PACKAGE_SPEC} login --token <token>`
+export const getCliLoginCommand = () =>
+  getFoloScaleDesktop()
+    ? `npx --yes ${CLI_NPX_PACKAGE_SPEC} --api-url ${env.VITE_API_URL} login --token <token>`
+    : `npx --yes ${CLI_NPX_PACKAGE_SPEC} login --token <token>`
 
 const NPX_CHECK_OPTIONS = { windowsHide: true, timeout: 10_000, maxBuffer: 128 * 1024 }
 

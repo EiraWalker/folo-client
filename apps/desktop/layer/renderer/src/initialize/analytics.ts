@@ -14,6 +14,8 @@ import { QUERY_PERSIST_KEY } from "~/constants/app"
 import { ga4 } from "../lib/ga4"
 
 export const initAnalytics = async () => {
+  if (env.VITE_FOLOSCALE === "true") return
+
   // Capture attribution data from URL (preserves first attribution)
   captureAttributionFromURL()
 

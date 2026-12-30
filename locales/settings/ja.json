@@ -1016,5 +1016,16 @@
   "wallet.withdraw.receiveRSS3": "{{amount}} RSS3を受け取ります",
   "wallet.withdraw.submitButton": "送信",
   "wallet.withdraw.success": "引き出しが成功しました！",
-  "wallet.withdraw.toRss3Label": "RSS3 で引き出す"
+  "wallet.withdraw.toRss3Label": "RSS3 で引き出す",
+  "foloscale.title": "サーバー設定",
+  "foloscale.api": "API オリジン",
+  "foloscale.web": "Web オリジン（省略時は API と同じ）",
+  "foloscale.check": "接続を確認",
+  "foloscale.save": "保存して再起動",
+  "foloscale.restore": "公式サーバーに戻す",
+  "foloscale.active": "API: {{api}} · Web: {{web}}",
+  "foloscale.missing": "FoloScale の URL を入力してください。不明な場合は管理者に確認してください。",
+  "foloscale.connected": "FoloScale に接続しました。",
+  "foloscale.restarting": "FoloScale を再起動しています…",
+  "foloscale.failed": "接続できません。URL と TLS 証明書を確認してください。HTTPS またはループバック HTTP が必要です。"
 }

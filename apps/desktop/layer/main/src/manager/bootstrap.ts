@@ -1,14 +1,16 @@
 import { rmSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 
 import { electronApp, optimizer } from "@electron-toolkit/utils"
 import { callWindowExpose } from "@follow/shared/bridge"
 import { DEV, LEGACY_APP_PROTOCOL } from "@follow/shared/constants"
 import { env } from "@follow/shared/env.desktop"
+import { FOLOSCALE_PROTOCOL } from "@follow/shared/foloscale-desktop"
 import { createBuildSafeHeaders } from "@follow/utils/headers"
 import { IMAGE_PROXY_URL } from "@follow/utils/img-proxy"
 import { parse } from "cookie-es"
 import { app, BrowserWindow, net, protocol, session } from "electron"
-import { join } from "pathe"
+import { join, relative } from "pathe"
 
 import { WindowManager } from "~/manager/window"
 
@@ -16,13 +18,14 @@ import { isMacOS } from "../env"
 import { migrateAuthCookiesToNewApiDomain } from "../lib/auth-cookie-migration"
 import { dedupeManagedAuthCookies } from "../lib/auth-cookies"
 import { isDeepLink, openDeepLink, setDeepLinkHandler } from "../lib/deep-link"
+import { desktopProfile } from "../lib/foloscale-server"
 import { handleUrlRouting } from "../lib/router"
 import { updateNotificationsToken } from "../lib/user"
 import { logger } from "../logger"
 import { cleanupOldRender } from "../updater/hot-updater"
 import { AppManager } from "./app"
 
-const apiURL = process.env["VITE_API_URL"] || import.meta.env.VITE_API_URL
+const apiURL = env.VITE_API_URL
 const buildSafeHeaders = createBuildSafeHeaders(env.VITE_WEB_URL, [
   IMAGE_PROXY_URL,
   env.VITE_API_URL,
@@ -67,16 +70,24 @@ export class BootstrapManager {
           mainWindow.focus()
         }
       }
-      if (url) {
-        openDeepLink(url)
-      }
+      if (isDeepLink(url)) openDeepLink(url)
     })
 
     app.whenReady().then(async () => {
       protocol.handle("app", (request) => {
         try {
           const urlObj = new URL(request.url)
-          return net.fetch(`file://${urlObj.pathname}`)
+          // A Windows file URL begins with /C:/, while POSIX paths begin at /.
+          const fileURL = new URL("file:///")
+          fileURL.pathname = urlObj.pathname
+          if (desktopProfile) {
+            const bundledRenderer = fileURLToPath(new URL("../renderer/", import.meta.url))
+            const file = relative(bundledRenderer, fileURLToPath(fileURL))
+            if (urlObj.hostname !== "folo.is" || !file || file.startsWith("../") || file === "..") {
+              return new Response("Not found", { status: 404 })
+            }
+          }
+          return net.fetch(fileURL.href)
         } catch {
           logger.error("app protocol error", request.url)
           return new Response("Not found", { status: 404 })
@@ -87,7 +98,9 @@ export class BootstrapManager {
         optimizer.watchWindowShortcuts(window)
       })
 
-      electronApp.setAppUserModelId(`re.${LEGACY_APP_PROTOCOL}`)
+      electronApp.setAppUserModelId(
+        desktopProfile ? "com.squirrel.FoloScale.FoloScale" : `re.${LEGACY_APP_PROTOCOL}`,
+      )
 
       session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
         details.requestHeaders = buildSafeHeaders({
@@ -95,14 +108,28 @@ export class BootstrapManager {
           headers: details.requestHeaders,
         })
 
+        if (desktopProfile && new URL(details.url).origin !== new URL(apiURL).origin) {
+          for (const name of Object.keys(details.requestHeaders)) {
+            // Chromium cookies are host-scoped, even when two servers use different ports.
+            if (name.toLowerCase() === "cookie") {
+              const cookies = details.requestHeaders[name]!
+                .split(";")
+                .filter((cookie) => !/^\s*(?:__Secure-)?better-auth\./.test(cookie))
+              if (cookies.length) details.requestHeaders[name] = cookies.join(";")
+              else delete details.requestHeaders[name]
+            }
+          }
+        }
         callback({ cancel: false, requestHeaders: details.requestHeaders })
       })
 
       // A failed cookie cleanup must not keep the main window from opening
       try {
-        await migrateAuthCookiesToNewApiDomain(session.defaultSession, {
-          currentApiURL: env.VITE_API_URL,
-        })
+        if (!desktopProfile) {
+          await migrateAuthCookiesToNewApiDomain(session.defaultSession, {
+            currentApiURL: apiURL,
+          })
+        }
         await dedupeManagedAuthCookies({
           apiURL: env.VITE_API_URL,
           session: session.defaultSession,
@@ -217,7 +244,10 @@ export class BootstrapManager {
     if (!isValid) return
     const urlObj = new URL(url)
 
+    if (desktopProfile && urlObj.protocol !== `${FOLOSCALE_PROTOCOL}:`) return
     if (urlObj.hostname === "auth" || urlObj.pathname === "//auth") {
+      // The self-hosted credential flow uses IPC. Never accept account tokens in external links.
+      if (desktopProfile) return
       const token = urlObj.searchParams.get("token")
 
       if (token) {

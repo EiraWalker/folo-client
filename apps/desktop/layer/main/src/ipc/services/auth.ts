@@ -3,6 +3,7 @@ import {
   getBetterAuthSessionTokenCookieName,
 } from "@follow/shared/auth-cookie"
 import { env } from "@follow/shared/env.desktop"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { createAuthRequestOriginHeaders, createDesktopAPIHeaders } from "@follow/utils/headers"
 import PKG from "@pkg"
 import { net } from "electron"
@@ -26,6 +27,9 @@ import {
 } from "../../lib/cli-session-sync"
 import { deleteNotificationsToken, updateNotificationsToken } from "../../lib/user"
 import { logger } from "../../logger"
+
+const foloScaleToken = /^fs_[a-zA-Z0-9_-]{43}$/
+const redirectPolicy = () => (getFoloScaleDesktop() ? "error" : "follow") as RequestRedirect
 
 export class AuthService extends IpcService {
   static override readonly groupName = "auth"
@@ -73,7 +77,10 @@ export class AuthService extends IpcService {
 
   private async applySessionToken(token: string): Promise<void> {
     const mainWindow = WindowManager.getMainWindow()
-    if (env.VITE_FOLOSCALE === "true" && !/^fs_[a-zA-Z0-9_-]{43}$/.test(token)) {
+    if (getFoloScaleDesktop()?.custom === false && foloScaleToken.test(token)) {
+      throw new Error("Use the server that issued this FoloScale session token")
+    }
+    if (env.VITE_FOLOSCALE === "true" && !foloScaleToken.test(token)) {
       throw new Error("A FoloScale session token is required")
     }
     if (!mainWindow || !token) {
@@ -125,6 +132,7 @@ export class AuthService extends IpcService {
     const response = await net.fetch(`${env.VITE_API_URL}/better-auth${path}`, {
       method: "POST",
       credentials: "omit",
+      redirect: redirectPolicy(),
       headers: {
         "content-type": "application/json",
         ...this.getAuthRequestHeaders(headers),
@@ -197,6 +205,13 @@ export class AuthService extends IpcService {
     const headers = new Headers(payload.headers)
     headers.delete("content-length")
     headers.delete("host")
+    if (getFoloScaleDesktop()?.custom) {
+      headers.delete("authorization")
+      const cookie = headers.get("cookie")
+      if (cookie && !/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=fs_[a-zA-Z0-9_-]{43}(?:;|$)/.test(cookie)) {
+        headers.delete("cookie")
+      }
+    }
     for (const [key, value] of Object.entries(this.getAuthRequestHeaders())) {
       headers.set(key, value)
     }
@@ -211,6 +226,7 @@ export class AuthService extends IpcService {
     const response = await net.fetch(payload.url, {
       method: payload.method,
       credentials: "omit",
+      redirect: redirectPolicy(),
       headers,
       body:
         payload.body !== undefined && payload.method !== "GET" && payload.method !== "HEAD"
@@ -257,10 +273,14 @@ export class AuthService extends IpcService {
 
   @IpcMethod()
   async signOutRemote(token?: string): Promise<void> {
+    if (token && getFoloScaleDesktop() && foloScaleToken.test(token) !== getFoloScaleDesktop()?.custom) {
+      throw new Error("The session token belongs to a different server")
+    }
     await net
       .fetch(`${env.VITE_API_URL}/better-auth/sign-out`, {
         method: "POST",
         credentials: "omit",
+      redirect: redirectPolicy(),
         headers: this.getAuthRequestHeaders(
           token
             ? {
@@ -295,6 +315,7 @@ export class AuthService extends IpcService {
     const response = await net.fetch(`${env.VITE_API_URL}/better-auth/two-factor/verify-totp`, {
       method: "POST",
       credentials: "omit",
+      redirect: redirectPolicy(),
       headers: this.getAuthRequestHeaders({
         "content-type": "application/json",
         ...(cookieHeader ? { Cookie: cookieHeader } : {}),

@@ -1,16 +1,19 @@
+import "./lib/foloscale-server"
+
 import { env } from "@follow/shared/env.desktop"
 import { app, protocol } from "electron"
 import path from "pathe"
 
 import { e2eUserDataDir } from "./env"
+import { desktopProfile } from "./lib/foloscale-server"
 
-if (env.VITE_FOLOSCALE === "true" && !e2eUserDataDir) {
+if (!desktopProfile && env.VITE_FOLOSCALE === "true" && !e2eUserDataDir) {
   throw new Error("Start the self-hosted Folo build with an isolated FoloScale profile")
 }
 
-if (e2eUserDataDir) {
+if (!desktopProfile && e2eUserDataDir) {
   app.setPath("userData", e2eUserDataDir)
-} else if (import.meta.env.DEV) {
+} else if (!desktopProfile && import.meta.env.DEV) {
   app.setPath("userData", path.join(app.getPath("appData"), "Folo(dev)"))
 }
 

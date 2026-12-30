@@ -25,6 +25,8 @@ const isMicrosoftStore =
   process.argv.find((arg) => arg.startsWith("--ms"))?.split("=")[1] === "true"
 
 const isStaging = mode === "staging"
+const isFoloScale = process.env.FOLOSCALE_DESKTOP === "1"
+const productName = isFoloScale ? "FoloScale" : isStaging ? "Folo Staging" : "Folo"
 
 const artifactRegex = /.*\.(?:exe|dmg|AppImage|zip|deb)$/
 const platformNamesMap = {
@@ -125,6 +127,14 @@ async function cleanSources(buildPath, _electronVersion, platform, _arch, callba
     }),
   )
 
+  if (isFoloScale) {
+    const packageFile = path.join(buildPath, "package.json")
+    const metadata = JSON.parse(await fs.promises.readFile(packageFile, "utf8"))
+    metadata.productName = productName
+    metadata.name = "foloscale"
+    await fs.promises.writeFile(packageFile, JSON.stringify(metadata, null, 2))
+  }
+
   // Source maps are not used at runtime, so production builds leave them out of the app, also
   // the ones that come with the copied node_modules
   if (!isStaging) {
@@ -152,13 +162,16 @@ const ignorePattern = new RegExp(`^/node_modules/(?!(?:${keepModulePattern})(?:/
 
 const config: ForgeConfig = {
   packagerConfig: {
-    name: isStaging ? "Folo Staging" : "Folo",
+    name: productName,
     appCategoryType: "public.app-category.news",
     buildVersion: process.env.BUILD_VERSION || undefined,
-    appBundleId: "is.follow",
+    appBundleId: isFoloScale ? "io.github.eirawalker.foloscale" : "is.follow",
+    ...(isFoloScale
+      ? { win32metadata: { CompanyName: "FoloScale", ProductName: productName } }
+      : {}),
     icon: isStaging ? "resources/icon-staging" : "resources/icon",
-    extraResource: ["./resources/app-update.yml"],
-    protocols: [
+    extraResource: isFoloScale ? [] : ["./resources/app-update.yml"],
+    protocols: isFoloScale ? [{ name: productName, schemes: ["foloscale"] }] : [
       {
         name: "Folo",
         schemes: ["follow"],
@@ -300,9 +313,10 @@ const config: ForgeConfig = {
         ]
       : [
           new MakerSquirrel({
-            name: "Folo",
+            name: isFoloScale ? "FoloScale" : "Folo",
+            ...(isFoloScale ? { authors: "FoloScale contributors" } : {}),
             setupIcon: isStaging ? "resources/icon-staging.ico" : "resources/icon.ico",
-            iconUrl: "https://app.folo.is/favicon.ico",
+            ...(isFoloScale ? {} : { iconUrl: "https://app.folo.is/favicon.ico" }),
           }),
         ]),
   ],
@@ -323,7 +337,7 @@ const config: ForgeConfig = {
       [FuseV1Options.OnlyLoadAppFromAsar]: true,
     }),
   ],
-  publishers: [
+  publishers: isFoloScale ? [] : [
     {
       name: "@electron-forge/publisher-github",
       config: {
@@ -370,7 +384,7 @@ const config: ForgeConfig = {
                 basePath = path.dirname(artifact)
               }
               const newArtifact = `${path.dirname(artifact)}/${
-                result.packageJSON.productName
+                isFoloScale ? productName : result.packageJSON.productName
               }-${result.packageJSON.version}-${
                 platformNamesMap[result.platform]
               }-${result.arch}${path.extname(artifact)}`

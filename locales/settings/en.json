@@ -1016,5 +1016,16 @@
   "wallet.withdraw.receiveRSS3": "You will receive {{amount}} RSS3",
   "wallet.withdraw.submitButton": "Submit",
   "wallet.withdraw.success": "Withdrawal successful!",
-  "wallet.withdraw.toRss3Label": "Withdraw as RSS3"
+  "wallet.withdraw.toRss3Label": "Withdraw as RSS3",
+  "foloscale.title": "Server settings",
+  "foloscale.api": "API origin",
+  "foloscale.web": "Web origin (optional, defaults to the API origin)",
+  "foloscale.check": "Check connection",
+  "foloscale.save": "Save and restart",
+  "foloscale.restore": "Restore official servers",
+  "foloscale.active": "API: {{api}} · Web: {{web}}",
+  "foloscale.missing": "Enter your FoloScale server URL. Ask your server administrator if you do not have it.",
+  "foloscale.connected": "Connected to FoloScale.",
+  "foloscale.restarting": "Restarting FoloScale…",
+  "foloscale.failed": "Connection failed. Check both origins and their TLS certificates. Use HTTPS or loopback HTTP."
 }

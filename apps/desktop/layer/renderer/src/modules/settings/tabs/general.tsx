@@ -36,6 +36,7 @@ import { ipcServices } from "~/lib/client"
 import { setTranslationCache } from "~/modules/entry-content/atoms"
 import { fetchTtsVoices } from "~/modules/player/tts-service"
 
+import { FoloScaleServerSettingsButton } from "../FoloScaleServer"
 import { PaidBadge, SettingDescription, SettingInput, SettingSwitch } from "../control"
 import { createSetting } from "../helper/builder"
 import { SettingPaidLevels } from "../helper/setting-builder"
@@ -105,6 +106,7 @@ export const SettingGeneral = () => {
 
   return (
     <div className="mt-4">
+      {IN_ELECTRON && <FoloScaleServerSettingsButton />}
       <SettingBuilder
         key={reRenderKey.toString()}
         settings={[

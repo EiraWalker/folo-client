@@ -1016,5 +1016,16 @@
   "wallet.withdraw.receiveRSS3": "你将收到 {{amount}} RSS3",
   "wallet.withdraw.submitButton": "提交",
   "wallet.withdraw.success": "提现成功！",
-  "wallet.withdraw.toRss3Label": "提现为 RSS3"
+  "wallet.withdraw.toRss3Label": "提现为 RSS3",
+  "foloscale.title": "服务器设置",
+  "foloscale.api": "API 地址",
+  "foloscale.web": "Web 地址（可选，默认与 API 地址相同）",
+  "foloscale.check": "检查连接",
+  "foloscale.save": "保存并重启",
+  "foloscale.restore": "恢复官方服务器",
+  "foloscale.active": "API：{{api}} · Web：{{web}}",
+  "foloscale.missing": "请输入你的 FoloScale 服务器地址。如果你没有地址，请联系管理员。",
+  "foloscale.connected": "已连接到 FoloScale。",
+  "foloscale.restarting": "正在重启 FoloScale…",
+  "foloscale.failed": "连接失败。请检查两个地址与 TLS 证书。请使用 HTTPS 或本机 HTTP。"
 }
