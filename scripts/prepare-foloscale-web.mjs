@@ -10,7 +10,7 @@ const match = injector.exec(source)
 if (!match) throw new Error("The Folo Web build is missing its runtime environment injector.")
 let configured = match[0]
 for (const [key, replacement] of [
-  ["VITE_API_URL", 'location.origin + "/folo"'],
+  ["VITE_API_URL", "location.origin"],
   ["VITE_WEB_URL", "location.origin"],
 ]) {
   const literal = new RegExp(`(["']?${key}["']?\\s*:\\s*)(?:"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*')`)
