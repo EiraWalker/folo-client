@@ -75,9 +75,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build workspace packages
         run: pnpm run build:packages
-      - name: Check desktop TypeScript
+      - name: Build the IPC types and check renderer TypeScript
         run: |
-          pnpm --filter @follow/electron-main typecheck
+          pnpm --filter @follow/electron-main build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm --filter @follow/web typecheck
       - name: Build and package with Electron Forge
