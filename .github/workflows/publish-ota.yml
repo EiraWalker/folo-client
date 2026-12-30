@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.secret_source != 'None'
+    if: github.repository == 'RSSNext/Folo' && github.secret_source != 'None'
     runs-on: ubuntu-latest
     env:
       OTA_PRODUCT: mobile

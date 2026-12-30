@@ -13,9 +13,11 @@ permissions:
 jobs:
   sync-to-dev:
     runs-on: ubuntu-latest
-    if: |
-      (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message || '', 'release(desktop):')) ||
-      (github.ref == 'refs/heads/mobile-main' && contains(github.event.head_commit.message || '', 'release(mobile):'))
+    if: >-
+      github.repository == 'RSSNext/Folo' && (
+        (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message || '', 'release(desktop):')) ||
+        (github.ref == 'refs/heads/mobile-main' && contains(github.event.head_commit.message || '', 'release(mobile):'))
+      )
     steps:
       - name: Check whether source branch is ahead of dev
         id: compare

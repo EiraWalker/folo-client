@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   create_tag:
+    if: github.repository == 'RSSNext/Folo'
     name: Create Release Tag
     runs-on: ubuntu-latest
     outputs:
@@ -68,7 +69,7 @@ jobs:
   trigger_builds:
     name: Trigger Platform Builds
     needs: create_tag
-    if: needs.create_tag.outputs.tag_version != ''
+    if: github.repository == 'RSSNext/Folo' && needs.create_tag.outputs.tag_version != ''
     runs-on: ubuntu-latest
 
     steps:

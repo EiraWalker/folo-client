@@ -6,6 +6,7 @@ on:
 
 jobs:
   find-similar:
+    if: github.repository == 'RSSNext/Folo'
     permissions:
       contents: read
       issues: write

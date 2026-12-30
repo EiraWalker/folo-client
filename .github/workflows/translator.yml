@@ -11,6 +11,7 @@ on:
 
 jobs:
   translate:
+    if: github.repository == 'RSSNext/Folo'
     permissions:
       issues: write
       discussions: write

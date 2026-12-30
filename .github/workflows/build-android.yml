@@ -30,6 +30,7 @@ jobs:
   build:
     name: Build Android apk for device
     if: >-
+      github.repository == 'RSSNext/Folo' &&
       github.secret_source != 'None' &&
       (
         github.event_name != 'push' ||

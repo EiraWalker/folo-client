@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.repository == 'RSSNext/Folo'
     name: Build & Deploy Landing Worker
     runs-on: ubuntu-latest
     env:

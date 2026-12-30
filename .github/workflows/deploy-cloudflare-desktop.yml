@@ -10,6 +10,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.repository == 'RSSNext/Folo'
     name: Build & Deploy Desktop Web
     runs-on: ubuntu-latest
     env:

@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   check-runner:
+    if: github.repository == 'RSSNext/Folo'
     runs-on: ubuntu-latest
     outputs:
       runner-label: ${{ steps.set-runner.outputs.runner-label }}
@@ -37,7 +38,7 @@ jobs:
 
   build-ipa-device-self-hosted:
     name: Build iOS IPA for device (self-hosted)
-    if: github.secret_source != 'None' && needs.check-runner.outputs.runner-label == 'self-hosted'
+    if: github.repository == 'RSSNext/Folo' && github.secret_source != 'None' && needs.check-runner.outputs.runner-label == 'self-hosted'
     needs: check-runner
     runs-on: [self-hosted, macOS]
 
@@ -80,7 +81,7 @@ jobs:
 
   build-ipa-device-github:
     name: Build iOS IPA for device (GitHub-hosted)
-    if: github.secret_source != 'None' && needs.check-runner.outputs.runner-label == 'macos-26'
+    if: github.repository == 'RSSNext/Folo' && github.secret_source != 'None' && needs.check-runner.outputs.runner-label == 'macos-26'
     needs: check-runner
     runs-on: macos-26
 
@@ -130,7 +131,7 @@ jobs:
 
   build-simulator:
     name: Build iOS IPA for simulator
-    if: github.secret_source != 'None'
+    if: github.repository == 'RSSNext/Folo' && github.secret_source != 'None'
     runs-on: macos-26
 
     steps:

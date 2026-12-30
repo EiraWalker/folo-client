@@ -26,6 +26,7 @@ concurrency:
 jobs:
   check-runner:
     if: >-
+      github.repository == 'RSSNext/Folo' &&
       github.secret_source != 'None' &&
       (
         github.event_name != 'push' ||
