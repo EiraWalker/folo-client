@@ -153,8 +153,14 @@ export async function runAcceptance({
     )
 
     const login = visible("login-email-input")
-    if (!(await login.isVisible()) && (await visible("login-button").isVisible())) {
-      await visible("login-button").click()
+    const loginButton = visible("login-button")
+    await expect(login.or(loginButton).first()).toBeVisible({ timeout: 30_000 })
+    if (!(await login.isVisible())) {
+      try {
+        await loginButton.click({ timeout: 3000 })
+      } catch (error) {
+        if (!(await login.isVisible())) throw error
+      }
     }
     await login.fill(email)
     await visible("login-password-input").fill(password)

@@ -79,9 +79,7 @@ const button = (name) =>
 async function serverSettings() {
   await page.waitForFunction(() => typeof window.router?.showSettings === "function")
   if (!(await visible("foloscale-server-settings").isVisible())) {
-    const login = visible("login-button")
-    if (await login.isVisible()) await login.click()
-    else await page.evaluate(() => window.router.showSettings({ tab: "general" }))
+    await page.evaluate(() => window.router.showSettings({ tab: "general" }))
   }
   await visible("foloscale-server-settings").click({ timeout: 30_000 })
 }
