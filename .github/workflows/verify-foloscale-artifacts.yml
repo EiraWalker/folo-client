@@ -1,0 +1,32 @@
+name: Verify FoloScale build artifacts
+on:
+  push:
+    branches: [verify-artifacts-52854219651]
+permissions:
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'EiraWalker/folo-client' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: folo-*
+          path: verified
+          github-token: ${{ github.token }}
+          run-id: 52854219651
+      - name: Recalculate hashes from the downloaded Web ZIP and Windows installer
+        run: |
+          for bundle in folo-web folo-windows-x64; do
+            (
+              cd "verified/$bundle"
+              test "$(tr -d '\r\n' < COMMIT)" = c32cbc205678e3847a586ed566a0a45a414bdc79
+              test "$(tr -d '\r\n' < MINIFLUX_COMMIT)" = 13b19d214e3eb34da05e142b12b01ff96c40b8db
+              tr -d '\r' < SHA256SUMS | sha256sum -c -
+            )
+          done
+          unzip -tq verified/folo-web/folo-web.zip
+          file verified/folo-windows-x64/FoloScale-Windows-x64-Setup.exe
+          (cd verified/folo-web && sha256sum folo-web.zip)
+          (cd verified/folo-windows-x64 && sha256sum FoloScale-Windows-x64-Setup.exe)
