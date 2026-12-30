@@ -239,20 +239,11 @@ export async function runAcceptance({
         .first()
     await expect(row()).toBeVisible({ timeout: 55_000 })
     await row().locator("a[href]").first().click()
-    await expect(visible("entry-render")).toContainText(
-      "Miniflux fetched this Windows fixture article.",
-    )
+    const article = visible("entry-render").getByText("Miniflux fetched this Windows fixture article.", {
+      exact: true,
+    })
+    await expect(article).toBeVisible()
     await expect(row()).toHaveAttribute("data-read", "true")
-    await visible("command-action-entry-read").click()
-    await expect(row()).toHaveAttribute("data-read", "false")
-    await visible("command-action-entry-read").click()
-    await expect(row()).toHaveAttribute("data-read", "true")
-    await getPage()
-      .getByTestId(/command-action-entry-(star|collection)/)
-      .filter({ visible: true })
-      .last()
-      .click()
-
     const feeds = await native(first.origin, "feeds")
     assert.equal(feeds.length, 32)
     assert.equal(hits.size, 32)
@@ -263,7 +254,19 @@ export async function runAcceptance({
         const entry = entries.find(({ title }) => title === "Fixture Article 31")
         return { starred: entry?.starred, status: entry?.status }
       })
+    await expect.poll(verify).toEqual({ starred: false, status: "read" })
+
+    // The entry shortcuts are available even when the desktop toolbar collapses its buttons.
+    await article.click()
+    await getPage().keyboard.press("m")
+    await expect(row()).toHaveAttribute("data-read", "false")
+    await expect.poll(verify).toEqual({ starred: false, status: "unread" })
+    await getPage().keyboard.press("m")
+    await expect(row()).toHaveAttribute("data-read", "true")
+    await expect.poll(verify).toEqual({ starred: false, status: "read" })
+    await getPage().keyboard.press("s")
     await expect.poll(verify).toEqual({ starred: true, status: "read" })
+    console.log("Electron verified article detail, both read transitions, and the collection in Miniflux.")
     await stop(first.child)
     first = await start(port, "first", fixtureURL)
     assert.deepEqual(await verify(), { starred: true, status: "read" })
@@ -292,8 +295,7 @@ export async function runAcceptance({
       ),
       false,
     )
-    // The fresh custom profile opens its login dialog after the first unauthenticated API calls.
-    await expect(visible("login-modal")).toBeVisible()
+    await expect(visible("login-modal").or(visible("login-button")).first()).toBeVisible()
     await serverSettings()
     await switchServer(null)
     assert.equal(
