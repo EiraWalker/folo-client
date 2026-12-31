@@ -51,6 +51,7 @@ vi.mock("@follow/store/user/store", () => ({
 vi.mock("@follow/utils/headers", () => ({ createMobileAPIHeaders: () => ({}) }))
 vi.mock("@tanstack/react-query", () => ({ useQuery: vi.fn() }))
 vi.mock("expo-application", () => ({ nativeApplicationVersion: "1.0.0" }))
+vi.mock("expo-constants", () => ({ default: { expoConfig: null } }))
 vi.mock("expo-sqlite/kv-store", () => ({ default: { getItemSync: () => null } }))
 vi.mock("expo-web-browser", () => ({}))
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }))

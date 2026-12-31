@@ -149,6 +149,19 @@ export async function runAcceptance({
     await getPage().evaluate(() => localStorage.setItem("fixture-official-storage", "official"))
     await switchServer(first.origin)
     const context = getBrowser().contexts()[0]
+    const currentSessionCookie = async () =>
+      (await getBrowser().contexts()[0].cookies(first.origin)).find(
+        ({ name, value }) => name.endsWith("session_token") && value.startsWith("fs_"),
+      )
+    const foloscale = async (path) => {
+      const session = await currentSessionCookie()
+      assert.ok(session, "The app must keep its local session")
+      const response = await fetch(`${first.origin}${path}`, {
+        headers: { Cookie: `${session.name}=${session.value}` },
+      })
+      assert.ok(response.ok, `Local FoloScale request failed: ${path} HTTP ${response.status}`)
+      return response.json()
+    }
     assert.equal((await context.cookies(first.origin)).length, 0)
     assert.equal(
       await getPage().evaluate(() => localStorage.getItem("fixture-official-storage")),
@@ -167,18 +180,16 @@ export async function runAcceptance({
     }
     await login.fill(email)
     await visible("login-password-input").fill(password)
-    const reloaded = getPage().waitForEvent("domcontentloaded", { timeout: 35_000 })
-    void reloaded.catch(() => {})
     await visible("login-submit").click()
-    await reloaded
-    await expect(visible("profile-menu-trigger")).toBeVisible({ timeout: 35_000 })
     await expect
-      .poll(async () =>
-        (await context.cookies(first.origin)).some(
-          (cookie) => cookie.name.endsWith("session_token") && cookie.value.startsWith("fs_"),
-        ),
-      )
+      .poll(async () => !!(await currentSessionCookie()), {
+        timeout: 35_000,
+        message: "The Miniflux login must issue a scoped FoloScale cookie",
+      })
       .toBe(true)
+    assert.equal((await foloscale("/better-auth/get-session")).user.name, email)
+    await expect(login).toBeHidden({ timeout: 35_000 })
+    await expect(visible("profile-menu-trigger")).toBeVisible({ timeout: 35_000 })
 
     console.log("Electron restarted on the custom origin and signed in with a Miniflux user.")
     await navigate("/rsshub")
@@ -227,17 +238,6 @@ export async function runAcceptance({
       "Electron configured RSSHub and followed 31 RSSHub routes and ordinary RSS in the GUI.",
     )
 
-    const foloscale = async (path) => {
-      const session = (await getBrowser().contexts()[0].cookies(first.origin)).find(
-        ({ name, value }) => name.endsWith("session_token") && value.startsWith("fs_"),
-      )
-      assert.ok(session, "The app must keep its local session")
-      const response = await fetch(`${first.origin}${path}`, {
-        headers: { Cookie: `${session.name}=${session.value}` },
-      })
-      assert.ok(response.ok, `Local FoloScale request failed: ${path} HTTP ${response.status}`)
-      return response.json()
-    }
     await subscribeBilibili({
       page: getPage(),
       navigate,

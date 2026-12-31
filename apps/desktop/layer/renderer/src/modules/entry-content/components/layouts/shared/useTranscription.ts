@@ -1,6 +1,7 @@
 import { useEntry } from "@follow/store/entry/hooks"
 import { useQuery } from "@tanstack/react-query"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { followClient } from "~/lib/api-client"
 
 export const useTranscription = (entryId: string) => {
@@ -13,12 +14,17 @@ export const useTranscription = (entryId: string) => {
 
   return useQuery({
     queryKey: ["transcription", entryId],
-    queryFn: async () => {
+    enabled: !isSelfHosted || !!entry?.subtitleUrl,
+    queryFn: async ({ signal }) => {
       if (entry?.subtitleUrl) {
-        return (await fetch(entry.subtitleUrl)).text()
+        const response = await fetch(
+          entry.subtitleUrl,
+          isSelfHosted ? { credentials: "omit", referrerPolicy: "no-referrer", signal } : undefined,
+        )
+        return response.text()
       }
 
-      if (entry?.audioUrl) {
+      if (!isSelfHosted && entry?.audioUrl) {
         const res = await followClient.api.entries.transcription({ url: entry.audioUrl })
         return res.data?.srt || ""
       }
