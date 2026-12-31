@@ -3,7 +3,7 @@ name: FoloScale Web and Windows
 on:
   workflow_dispatch:
   push:
-    branches: [foloscale-dev]
+    branches: [foloscale-dev, "foloscale/**"]
     tags: ["foloscale-build-v*"]
 
 permissions:
@@ -15,7 +15,7 @@ concurrency:
 
 env:
   NODE_OPTIONS: --max-old-space-size=4096
-  FOLOSCALE_MINIFLUX_SHA: 13b19d214e3eb34da05e142b12b01ff96c40b8db
+  FOLOSCALE_MINIFLUX_SHA: cac687bc492e6691fceead542acf520309c00122
 
 jobs:
   web:
@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 55
     env:
       FOLOSCALE_TEST_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/postgres?sslmode=disable
+      TEST_FOLO_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/postgres?sslmode=disable
       FOLOSCALE_TEST_SECOND_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/second?sslmode=disable
     services:
       postgres:
@@ -62,6 +63,10 @@ jobs:
       - run: pnpm --filter @follow/web... --filter Folo --filter folocli... install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter Folo exec playwright install --with-deps chromium
       - run: pnpm --filter folocli build
+      - name: Test renderer discovery, media and device synchronization
+        run: |
+          pnpm --filter @follow/web exec vitest run src/modules/discover/FeedForm.test.tsx src/lib/foloscale-media.test.ts src/modules/settings/helper/sync-queue.test.ts
+          pnpm --filter @follow/store exec vitest run src/sync/sync-engine.test.ts src/sync/transaction-queue.test.ts
       - name: Build static Web bundle and checksum
         env:
           VITE_API_URL: https://api.folo.is

@@ -99,7 +99,11 @@ export async function subscribeBilibili({
   const result = page.getByText("Fixture Bilibili Videos", { exact: true }).first()
   const operation = form.or(result).first()
   await expect(operation).toBeVisible({ timeout: 35_000 })
-  if (!(await form.isVisible())) await result.click()
+  if (!(await form.isVisible())) {
+    const openPreview = page.getByRole("button", { name: "Fixture Bilibili Videos", exact: true })
+    if (await openPreview.isVisible()) await openPreview.click()
+    else await page.getByRole("button", { name: "Follow", exact: true }).first().click()
+  }
   await expect(form.getByText(bilibiliTitle, { exact: true }).first()).toBeVisible()
   await form.locator('label[for="feed_view_type.videos"]').click()
   await form.getByTestId("feed-form-category-input").fill("Fixture video category")
