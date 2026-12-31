@@ -1,5 +1,5 @@
 import { getDebugFeatureValue, useDebugFeatureValue } from "~/atoms/debug-feature"
-import { getServerConfigs, useServerConfigs } from "~/atoms/server-configs"
+import { getServerConfigs, isSelfHosted, useServerConfigs } from "~/atoms/server-configs"
 import { featureConfigMap } from "~/lib/features"
 
 // Define debug feature value structure
@@ -23,6 +23,7 @@ const checkFeatureEnabled = (
   debugFeatureValue: DebugFeatureValue,
   serverConfigs: ReturnType<typeof getServerConfigs>,
 ): boolean => {
+  if (isSelfHosted) return false
   const override = !!debugFeatureValue.__override
 
   if (override) {

@@ -2,6 +2,7 @@ import { EventBus } from "@follow/utils/event-bus"
 import { useTranslation } from "react-i18next"
 
 import { setAppSearchOpen } from "~/atoms/app"
+import { isSelfHosted } from "~/atoms/server-configs"
 import { getAIPanelVisibility, setAIPanelVisibility } from "~/atoms/settings/ai"
 import { useShortcutsModal } from "~/modules/modal/hooks/useShortcutsModal"
 
@@ -21,7 +22,7 @@ export const useRegisterGlobalCommands = () => {
   const showShortcuts = useShortcutsModal()
   const { t } = useTranslation("shortcuts")
 
-  useRegisterCommandEffect([
+  const commands: GlobalCommand[] = [
     {
       id: COMMAND_ID.global.showShortcuts,
       label: {
@@ -82,7 +83,10 @@ export const useRegisterGlobalCommands = () => {
 
       category,
     },
-  ])
+  ]
+  useRegisterCommandEffect(
+    commands.filter((command) => !isSelfHosted || command.id !== COMMAND_ID.global.toggleAIChat),
+  )
 }
 
 export type ShowShortcutsCommand = Command<{

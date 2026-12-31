@@ -1,11 +1,10 @@
 import { createRequire } from "node:module"
 
+import type { FoloScaleServer } from "@follow/shared/foloscale-desktop"
 import { app, nativeTheme } from "electron"
 import { IpcMethod, IpcService } from "electron-ipc-decorator"
 
 import { WindowManager } from "~/manager/window"
-
-import type { FoloScaleServer } from "@follow/shared/foloscale-desktop"
 
 import { checkServer, switchServer } from "../../lib/foloscale-server"
 import { setProxyConfig, updateProxy } from "../../lib/proxy"

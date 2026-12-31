@@ -9,6 +9,7 @@ import { m } from "motion/react"
 import type { ReactNode } from "react"
 import { useMemo } from "react"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useCanUseImageProxy } from "~/lib/img-proxy"
 
 const { Avatar, AvatarFallback, AvatarImage } = AvatarPrimitive
@@ -46,7 +47,7 @@ function getIconProps(props: GetIconPropsProps) {
     (useMedia ? entry?.firstPhotoUrl || entry?.authorAvatar : entry?.authorAvatar) || target?.image
   const siteUrl = (target as FeedModel)?.siteUrl || fallbackUrl
 
-  if (propSiteUrl && !target) {
+  if (propSiteUrl && !target && !isSelfHosted) {
     const [src] = getFeedIconSrc({
       siteUrl: propSiteUrl,
       canUseProxy,
@@ -72,7 +73,7 @@ function getIconProps(props: GetIconPropsProps) {
     }
   }
 
-  if (siteUrl) {
+  if (siteUrl && !isSelfHosted) {
     const [src, fallbackSrc] = getFeedIconSrc({
       siteUrl,
       fallback,

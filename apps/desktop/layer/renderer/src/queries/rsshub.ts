@@ -1,5 +1,10 @@
 import { userActions } from "@follow/store/user/store"
-import type { RSSHubUseRequest } from "@follow-app/client-sdk"
+import type {
+  RSSHubInstanceData,
+  RSSHubListItem,
+  RSSHubStatusData,
+  RSSHubUseRequest,
+} from "@follow-app/client-sdk"
 import { useMutation } from "@tanstack/react-query"
 
 import { followClient } from "~/lib/api-client"
@@ -8,9 +13,10 @@ import { toastFetchError } from "~/lib/error-parser"
 
 import type { MutationBaseProps } from "./types"
 
-export const useSetRSSHubMutation = ({ onError }: MutationBaseProps = {}) =>
-  useMutation({
-    mutationFn: (data: RSSHubUseRequest) => followClient.api.rsshub.use({ ...data }),
+export const useSetRSSHubMutation = ({ onError }: MutationBaseProps = {}) => {
+  return useMutation({
+    mutationFn: (data: RSSHubUseRequest & { fallbackIds?: string[] }) =>
+      followClient.api.rsshub.use({ ...data }),
 
     onSuccess: (_, variables) => {
       rsshub.list().invalidate()
@@ -26,9 +32,10 @@ export const useSetRSSHubMutation = ({ onError }: MutationBaseProps = {}) =>
       toastFetchError(error)
     },
   })
+}
 
-export const useAddRSSHubMutation = ({ onError }: MutationBaseProps = {}) =>
-  useMutation({
+export const useAddRSSHubMutation = ({ onError }: MutationBaseProps = {}) => {
+  return useMutation({
     mutationFn: ({
       baseUrl,
       accessKey,
@@ -44,9 +51,10 @@ export const useAddRSSHubMutation = ({ onError }: MutationBaseProps = {}) =>
         id,
       }),
 
-    onSuccess: (_) => {
+    onSuccess: (_, variables) => {
       rsshub.list().invalidate()
       rsshub.status().invalidate()
+      if (variables.id) rsshub.get({ id: variables.id }).invalidate()
     },
 
     onError: (error) => {
@@ -54,6 +62,7 @@ export const useAddRSSHubMutation = ({ onError }: MutationBaseProps = {}) =>
       toastFetchError(error)
     },
   })
+}
 
 export const useDeleteRSSHubMutation = ({ onError }: MutationBaseProps = {}) =>
   useMutation({
@@ -65,11 +74,19 @@ export const useDeleteRSSHubMutation = ({ onError }: MutationBaseProps = {}) =>
     },
   })
 
+export type LocalRSSHubInstance = RSSHubListItem & {
+  baseUrl?: string
+  hasAccessKey?: boolean
+  managed?: boolean
+}
+
 export const rsshub = {
   get: ({ id }: { id: string }) =>
     defineQuery(["rsshub", "get", id], async () => {
       const res = await followClient.api.rsshub.get({ id })
-      return res.data
+      return res.data as RSSHubInstanceData & {
+        instance: { hasAccessKey?: boolean }
+      }
     }),
 
   list: () =>
@@ -77,12 +94,16 @@ export const rsshub = {
       const res = await followClient.api.rsshub.list()
       userActions.upsertMany(res.data.map((item) => item.owner).filter((item) => item !== null))
 
-      return res.data
+      return res.data as LocalRSSHubInstance[]
     }),
 
   status: () =>
     defineQuery(["rsshub", "status"], async () => {
       const res = await followClient.api.rsshub.status()
-      return res.data
+      return res.data as RSSHubStatusData & {
+        configured?: boolean
+        defaultBaseUrl?: string
+        fallbackIds?: string[]
+      }
     }),
 }

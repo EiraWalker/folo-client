@@ -1,3 +1,5 @@
+import { env } from "@follow/shared/env.desktop"
+import { getEntry } from "@follow/store/entry/getter"
 import type { JotaiSyncStorage } from "@follow/utils"
 import { getStorageNS } from "@follow/utils/ns"
 import { parseSafeUrl } from "@follow/utils/utils"
@@ -7,6 +9,7 @@ import { atomWithStorage, createJSONStorage } from "jotai/utils"
 import { toast } from "sonner"
 
 import { getRouteParams } from "~/hooks/biz/useRouteParams"
+import { fetchWithElectronAuth } from "~/lib/electron-auth-fetch"
 import { createAtomHooks } from "~/lib/jotai"
 
 type PlayerAtomValue = {
@@ -80,6 +83,45 @@ export const [
 // `srcObject` takes precedence over `src`, so it must be released before
 // another source is mounted.
 let externalSourceTeardown: (() => void) | null = null
+const isFoloScale = env.VITE_FOLOSCALE === "true"
+let progressQueue = Promise.resolve()
+const lastPositions = new Map<string, number>()
+
+const getAudioEnclosure = (player: Pick<PlayerAtomValue, "type" | "entryId" | "src">) => {
+  if (!isFoloScale || player.type !== "audio" || !player.entryId) return
+  return getEntry(player.entryId)?.attachments?.find(
+    (attachment) => attachment.id && attachment.url === player.src,
+  )
+}
+
+const saveAudioProgress = (player: PlayerAtomValue, time: number, interval = 1) => {
+  const attachment = getAudioEnclosure(player)
+  if (!attachment?.id || player.status === "loading" || !Number.isFinite(time) || time < 0) {
+    return
+  }
+  const position = Math.floor(time)
+  const known = lastPositions.get(attachment.id) ?? attachment.media_progression ?? 0
+  if (Math.abs(position - known) < interval) return
+  const enclosureId = attachment.id
+  lastPositions.set(enclosureId, position)
+  progressQueue = progressQueue.then(async () => {
+    try {
+      const request = new Request(`${env.VITE_API_URL.replace(/\/$/, "")}/entries/media-progress`, {
+        method: "PUT",
+        body: JSON.stringify({ entryId: player.entryId, enclosureId, position }),
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        redirect: "error",
+        signal: AbortSignal.timeout(10_000),
+      })
+      if ((await fetchWithElectronAuth(request)).ok) return
+    } catch {
+      // Playback remains available when the server is temporarily unreachable.
+    }
+    if (lastPositions.get(enclosureId) === position) lastPositions.delete(enclosureId)
+  })
+}
 
 export const AudioPlayer = {
   audio: new Audio(),
@@ -107,6 +149,7 @@ export const AudioPlayer = {
     }
 
     if (v.src !== curV.src) {
+      saveAudioProgress(curV, this.audio.ended ? 0 : this.audio.currentTime)
       this.releaseExternalSource()
     }
 
@@ -122,19 +165,30 @@ export const AudioPlayer = {
     })
     const currentUrl = parseSafeUrl(this.audio.src)?.toString() ?? this.audio.src
     const newUrl = parseSafeUrl(v.src)?.toString() ?? v.src
+    const enclosure = getAudioEnclosure(v)
+    const position =
+      v.src !== curV.src && enclosure?.id
+        ? (lastPositions.get(enclosure.id) ?? enclosure.media_progression ?? v.currentTime ?? 0)
+        : (v.currentTime ?? curV.currentTime ?? 0)
 
     // It seems that audio load from local file has some limitations, i think reset the audio should be fine here
     if (currentUrl !== newUrl || newUrl.startsWith("file://")) {
       this.audio.src = v.src
-      this.audio.currentTime = v.currentTime ?? curV.currentTime ?? 0
+      this.audio.currentTime = position
     }
     this.audio.volume = curV.volume ?? 0.8
     this.audio.playbackRate = curV.playbackRate ?? 1
 
     this.currentTimeTimer && clearInterval(this.currentTimeTimer)
     this.currentTimeTimer = setInterval(() => {
+      const player = getAudioPlayerAtomValue()
+      if (this.audio.ended) {
+        saveAudioProgress(player, 0)
+      } else if (player.status === "playing") {
+        saveAudioProgress(player, this.audio.currentTime, 15)
+      }
       setAudioPlayerAtomValue({
-        ...getAudioPlayerAtomValue(),
+        ...player,
         currentTime: this.audio.currentTime,
       })
     }, 1000)
@@ -194,6 +248,7 @@ export const AudioPlayer = {
     if (curV.status === "paused") {
       return
     }
+    saveAudioProgress(curV, this.audio.ended ? 0 : this.audio.currentTime)
 
     setAudioPlayerAtomValue({
       ...curV,
@@ -223,6 +278,7 @@ export const AudioPlayer = {
     }
   },
   close() {
+    saveAudioProgress(getAudioPlayerAtomValue(), this.audio.ended ? 0 : this.audio.currentTime)
     setAudioPlayerAtomValue({
       ...getAudioPlayerAtomValue(),
       show: false,
@@ -238,6 +294,7 @@ export const AudioPlayer = {
       return
     }
     this.audio.currentTime = time
+    saveAudioProgress(getAudioPlayerAtomValue(), this.audio.currentTime)
     setAudioPlayerAtomValue({
       ...getAudioPlayerAtomValue(),
       currentTime: time,

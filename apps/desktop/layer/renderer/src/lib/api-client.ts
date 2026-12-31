@@ -1,6 +1,7 @@
 import { buildBetterAuthSessionTokenCookieHeader } from "@follow/shared/auth-cookie"
 import { env } from "@follow/shared/env.desktop"
 import { whoami } from "@follow/store/user/getters"
+import { whoamiQueryKey } from "@follow/store/user/hooks"
 import { userActions } from "@follow/store/user/store"
 import { trackApiConnection } from "@follow/utils/api-connection"
 import { createDesktopAPIHeaders } from "@follow/utils/headers"
@@ -12,6 +13,7 @@ import { setLoginModalShow } from "~/atoms/user"
 
 import { getAuthSessionToken, getClientId, getSessionId } from "./client-session"
 import { fetchWithElectronAuth, isElectronRuntime } from "./electron-auth-fetch"
+import { queryClient } from "./query-client"
 
 export const followClient = new FollowClient({
   credentials: "include",
@@ -21,7 +23,10 @@ export const followClient = new FollowClient({
     // Without `cache: "no-store"`, as Chrome then forgets at once that it may send a request, and asks
     // the API before every single one (a CORS preflight). The API gives its answers no lifetime, so
     // none is used a second time anyway.
-    const request = new Request(input.toString(), options)
+    const request = new Request(input.toString(), {
+      ...options,
+      ...(env.VITE_FOLOSCALE === "true" && { redirect: "error" }),
+    })
     return fetchWithElectronAuth(request)
   },
 })
@@ -52,6 +57,14 @@ followClient.addRequestInterceptor(async (ctx) => {
 })
 
 followClient.addResponseInterceptor(async ({ response }) => {
+  if (response.status === 401 && env.VITE_FOLOSCALE === "true") {
+    if (whoami()) {
+      queryClient.setQueryData(whoamiQueryKey, null)
+      void userActions.removeCurrentUser()
+      setLoginModalShow(true)
+    }
+    return response
+  }
   if (response.status === 401) {
     const authSessionToken = isElectronRuntime() ? getAuthSessionToken() : null
     const shouldPromptForLogin =

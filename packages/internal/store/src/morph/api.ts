@@ -109,7 +109,7 @@ class APIMorph {
       if ("feeds" in item) {
         baseSubscription.feedId = item.feedId
         baseSubscription.type = "feed"
-        const feed = item.feeds
+        const feed: typeof item.feeds & { rsshubInstanceId?: string | null } = item.feeds
         collections.feeds.push({
           description: feed.description!,
           id: feed.id,
@@ -117,6 +117,7 @@ class APIMorph {
           errorMessage: feed.errorMessage!,
           image: feed.image!,
           ownerUserId: feed.ownerUserId!,
+          rsshubInstanceId: feed.rsshubInstanceId,
           siteUrl: feed.siteUrl!,
           title: feed.title!,
           url: feed.url,
@@ -228,7 +229,7 @@ class APIMorph {
     return entries
   }
 
-  toFeed(data: EntryWithFeed["feeds"]): FeedModel {
+  toFeed(data: EntryWithFeed["feeds"] & { rsshubInstanceId?: string | null }): FeedModel {
     return {
       type: "feed",
       id: data.id,
@@ -237,6 +238,7 @@ class APIMorph {
       image: data.image,
       description: data.description,
       ownerUserId: data.ownerUserId,
+      rsshubInstanceId: data.rsshubInstanceId,
       errorAt: data.errorAt,
       errorMessage: data.errorMessage,
       siteUrl: data.siteUrl,

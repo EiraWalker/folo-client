@@ -14,6 +14,7 @@ export enum ReadabilityStatus {
   WAITING = 2,
   SUCCESS = 3,
   FAILURE = 4,
+  FEED_FALLBACK = 5,
 }
 const readabilityStatusAtom = atom<Record<string, ReadabilityStatus>>({})
 export const [, , , , getReadabilityStatus, __setReadabilityStatus] =

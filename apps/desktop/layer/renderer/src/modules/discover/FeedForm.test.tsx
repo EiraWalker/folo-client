@@ -53,7 +53,10 @@ vi.mock("@follow/store/user/hooks", () => ({
 vi.mock("@follow/tracker", () => ({ tracker: { subscribeModalOpened: vi.fn() } }))
 vi.mock("sonner", () => ({ toast: mocks.toast }))
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock("~/atoms/server-configs", () => ({ useIsPaymentEnabled: () => mocks.isPaymentEnabled }))
+vi.mock("~/atoms/server-configs", () => ({
+  isSelfHosted: false,
+  useIsPaymentEnabled: () => mocks.isPaymentEnabled,
+}))
 vi.mock("~/components/ui/auto-completion", () => ({ Autocomplete: () => null }))
 vi.mock("~/components/ui/modal/stacked/hooks", () => ({
   useCurrentModal: () => ({ setClickOutSideToDismiss: () => {}, dismiss: () => {} }),
@@ -65,6 +68,7 @@ vi.mock("~/hooks/common", () => ({
   useI18n: () => Object.assign((key: string) => key, { common: (key: string) => key }),
 }))
 vi.mock("~/hooks/common/useFormHasChanges", () => ({ useFormHasChanges: () => false }))
+vi.mock("~/lib/api-client", () => ({ followClient: {}, followApi: {} }))
 vi.mock("~/lib/error-parser", () => ({
   getFetchErrorMessage: (error: Error) => `translated ${error.message}`,
   isPaidRSSHubRouteError: (error: unknown) =>

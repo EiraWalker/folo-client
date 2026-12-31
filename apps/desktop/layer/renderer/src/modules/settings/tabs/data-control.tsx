@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { isSelfHosted, useLocalCapabilities } from "~/atoms/server-configs"
 import { setGeneralSetting, useGeneralSettingValue } from "~/atoms/settings/general"
 import { useDialog, useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { followClient } from "~/lib/api-client"
@@ -41,6 +42,7 @@ export const SettingDataControl = () => {
   const { t } = useTranslation("settings")
   const { present } = useModalStack()
   const { ask } = useDialog()
+  const localCapabilities = useLocalCapabilities()
 
   return (
     <div className="mt-4">
@@ -57,7 +59,7 @@ export const SettingDataControl = () => {
             value: t("general.export_data.title"),
           },
 
-          {
+          (!isSelfHosted || localCapabilities?.opml !== false) && {
             label: t("general.export.label"),
             description: t("general.export.description"),
             buttonText: t("general.export.button"),
@@ -153,20 +155,22 @@ const ExportFeedsForm = () => {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 text-sm">
-        <FormField
-          control={form.control}
-          name="rsshubUrl"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t("general.export.rsshub_url.label")}</FormLabel>
-              <FormControl>
-                <Input type="url" placeholder="https://rsshub.app" {...field} />
-              </FormControl>
-              <FormDescription>{t("general.export.rsshub_url.description")}</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        {!isSelfHosted && (
+          <FormField
+            control={form.control}
+            name="rsshubUrl"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t("general.export.rsshub_url.label")}</FormLabel>
+                <FormControl>
+                  <Input type="url" placeholder="https://rsshub.app" {...field} />
+                </FormControl>
+                <FormDescription>{t("general.export.rsshub_url.description")}</FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
         <FormField
           control={form.control}
           name="folderMode"

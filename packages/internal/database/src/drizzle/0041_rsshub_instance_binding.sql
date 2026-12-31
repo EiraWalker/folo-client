@@ -1,0 +1,1 @@
+ALTER TABLE `feeds` ADD `rsshub_instance_id` text;

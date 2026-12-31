@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router"
 
 import { previewBackPath } from "~/atoms/preview"
+import { isSelfHosted } from "~/atoms/server-configs"
 import { setGeneralSetting, useGeneralSettingKey } from "~/atoms/settings/general"
 import { useSubscriptionColumnShow } from "~/atoms/sidebar"
 import { ROUTE_ENTRY_PENDING } from "~/constants"
@@ -93,7 +94,7 @@ export const EntryListHeader: FC<{
       </EllipsisHorizontalTextWithTooltip>
     </div>
   )
-  const { mutateAsync: refreshFeed, isPending } = useRefreshFeedMutation(feedId)
+  const { mutate: refreshFeed, isPending } = useRefreshFeedMutation(feedId)
 
   const user = useWhoami()
   const isOnline = useIsOnline()
@@ -221,14 +222,18 @@ export const EntryListHeader: FC<{
             </AppendTaildingDivider>
 
             {isOnline &&
-              (feed?.ownerUserId === user?.id &&
+              ((isSelfHosted ? !!user : feed?.ownerUserId === user?.id) &&
               isBizId(routerParams.feedId!) &&
               feed?.type === "feed" ? (
                 <ActionButton
                   tooltip={t("entry_list_header.refresh")}
                   onClick={() => {
                     onBeforeRefresh?.()
-                    void refreshFeed()
+                    refreshFeed(undefined, {
+                      onSuccess: () => {
+                        if (isSelfHosted) void refetch()
+                      },
+                    })
                   }}
                 >
                   <RotatingRefreshIcon isRefreshing={isPending} />

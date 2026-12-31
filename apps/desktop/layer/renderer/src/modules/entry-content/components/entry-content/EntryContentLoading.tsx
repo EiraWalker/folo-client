@@ -2,8 +2,10 @@ import { Avatar, AvatarImage } from "@follow/components/ui/avatar/index.jsx"
 import { LoadingCircle, LoadingWithIcon } from "@follow/components/ui/loading/index.jsx"
 import { getUrlIcon } from "@follow/utils/utils"
 
+import { isSelfHosted } from "~/atoms/server-configs"
+
 export const EntryContentLoading = (props: { icon?: string | null }) => {
-  if (!props.icon) {
+  if (isSelfHosted || !props.icon) {
     return <LoadingWithIcon size="large" icon={<i className="i-mgc-docment-cute-re" />} />
   }
   return (

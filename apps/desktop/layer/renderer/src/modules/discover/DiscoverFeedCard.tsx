@@ -10,6 +10,7 @@ import { memo } from "react"
 import { useTranslation } from "react-i18next"
 import { useLocation } from "react-router"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { Media } from "~/components/ui/media/Media"
 import { useFollow } from "~/hooks/biz/useFollow"
 import { navigateEntry } from "~/hooks/biz/useNavigateEntry"
@@ -44,7 +45,7 @@ export function FeedCardActions<T extends TrendingFeedItem | DiscoveryItem>({
       {!isSubscribed && (
         <Button
           variant="ghost"
-          disabled={!item.feed?.id && !list?.id}
+          disabled={!item.feed?.id && !list?.id && !(isSelfHosted && item.feed?.url)}
           buttonClassName="rounded-lg px-3 font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-white"
           onClick={() => {
             const backPath = `${location.pathname}${location.search}`
@@ -53,7 +54,12 @@ export function FeedCardActions<T extends TrendingFeedItem | DiscoveryItem>({
               navigateEntry({ listId: list.id, view: list.view, backPath })
               return
             }
-            if (!item.feed?.id) return
+            if (!item.feed?.id) {
+              if (isSelfHosted && item.feed?.url) {
+                follow({ isList: false, url: item.feed.url, onSuccess: () => onSuccess?.(item) })
+              }
+              return
+            }
             navigateEntry({
               feedId: item.feed.id,
               view: item.analytics?.view ?? 0,
@@ -88,6 +94,8 @@ export function FeedCardActions<T extends TrendingFeedItem | DiscoveryItem>({
   )
 }
 
+type RSSHubProvider = { id: string; baseUrl: string }
+
 interface DiscoverFeedCardProps {
   item: DiscoveryItem
   onSuccess?: (item: DiscoveryItem) => void
@@ -99,21 +107,50 @@ interface DiscoverFeedCardProps {
 export const DiscoverFeedCard: FC<DiscoverFeedCardProps> = memo(
   ({ item, onSuccess, className }) => {
     const { t } = useTranslation("common")
+    const follow = useFollow()
 
     const isSubscribed = useIsSubscribed(item.feed?.id || item.list?.id || "")
+    const summary = <FollowSummary feed={(item.feed || item.list!) as any} docs={item.docs} />
+    const previewUrl = isSelfHosted && !item.feed?.id ? item.feed?.url : undefined
+    const providers = isSelfHosted
+      ? (item.feed as (DiscoveryItem["feed"] & { rsshubProviders?: RSSHubProvider[] }) | undefined)
+          ?.rsshubProviders
+      : undefined
 
     return (
       <Card
+        data-testid="discover-feed-card"
         data-feed-id={item.feed?.id || item.list?.id}
         className={cn(
           "select-text overflow-hidden border border-zinc-200/50 bg-white/80 backdrop-blur-xl transition-all duration-300 dark:border-zinc-800/50 dark:bg-neutral-800/50",
           className,
         )}
       >
-        <CardHeader className="p-4 pb-2">
-          <FollowSummary feed={(item.feed || item.list!) as any} docs={item.docs} />
-        </CardHeader>
+        <CardHeader className="p-4 pb-2">{summary}</CardHeader>
         <CardContent className="px-4">
+          {!!providers?.length && previewUrl && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+              <span>{t("discover.local.matching_providers", { ns: "app" })}</span>
+              {providers.map((provider) => (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  key={provider.id}
+                  onClick={() =>
+                    follow({
+                      isList: false,
+                      url: previewUrl,
+                      instanceId: provider.id,
+                      onSuccess: () => onSuccess?.(item),
+                    })
+                  }
+                >
+                  {provider.baseUrl}
+                </Button>
+              ))}
+            </div>
+          )}
           {item.docs ? (
             <a href={item.docs} target="_blank" rel="noreferrer">
               <Button buttonClassName="rounded-full bg-zinc-900 px-6 text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-zinc-900">

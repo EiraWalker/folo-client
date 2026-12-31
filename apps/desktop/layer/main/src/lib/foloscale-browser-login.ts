@@ -12,7 +12,10 @@ import { WindowManager } from "~/manager/window"
 let pending: (() => void) | undefined
 
 export async function beginOfficialBrowserLogin(provider: string) {
-  if (getFoloScaleDesktop()?.custom !== false || !["apple", "github", "google"].includes(provider)) {
+  if (
+    getFoloScaleDesktop()?.custom !== false ||
+    !["apple", "github", "google"].includes(provider)
+  ) {
     throw new Error("Official browser sign-in is unavailable for this server")
   }
 
@@ -51,7 +54,9 @@ export async function beginOfficialBrowserLogin(provider: string) {
       })
       .end("Return to FoloScale to finish signing in.")
     stop()
-    void callWindowExpose(window).applyOneTimeToken(token).catch(() => {})
+    void callWindowExpose(window)
+      .applyOneTimeToken(token)
+      .catch(() => {})
   })
 
   const stop = () => {

@@ -10,7 +10,7 @@ import { getStorageNS } from "@follow/utils/ns"
 import { atomWithStorage } from "jotai/utils"
 import { useCallback, useEffect } from "react"
 
-import { useServerConfigs } from "~/atoms/server-configs"
+import { isSelfHosted, useServerConfigs } from "~/atoms/server-configs"
 import { createAtomHooks } from "~/lib/jotai"
 
 const [, , useLastImageProxyAccess, , , setLastImageProxyAccess] = createAtomHooks(
@@ -24,12 +24,15 @@ export const useCanUseImageProxy = () => {
   const role = useUserRole()
   const serverConfig = useServerConfigs()
   const lastAccess = useLastImageProxyAccess()
-  return resolveImageProxyAccess({
-    userId,
-    role,
-    plans: serverConfig?.PAYMENT_PLAN_LIST,
-    lastAccess,
-  })
+  return (
+    !isSelfHosted &&
+    resolveImageProxyAccess({
+      userId,
+      role,
+      plans: serverConfig?.PAYMENT_PLAN_LIST,
+      lastAccess,
+    })
+  )
 }
 
 /** Keeps the image proxy access of the account once its role and plans are known, for the next launch. */
@@ -53,11 +56,13 @@ export const useSyncImageProxyAccess = () => {
 export const useReplaceImgUrlIfNeed = () =>
   useCallback(
     (url?: string) =>
-      replaceImgUrlIfNeedUtils({
-        url,
-        inBrowser: WEB_BUILD,
-        canUseProxy: true,
-      }),
+      isSelfHosted
+        ? url
+        : replaceImgUrlIfNeedUtils({
+            url,
+            inBrowser: WEB_BUILD,
+            canUseProxy: true,
+          }),
     [],
   )
 

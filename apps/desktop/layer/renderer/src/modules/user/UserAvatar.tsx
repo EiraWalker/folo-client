@@ -4,7 +4,7 @@ import { usePrefetchUser, useUserById, useUserRole, useWhoami } from "@follow/st
 import { getColorScheme, stringToHue } from "@follow/utils/color"
 import { cn } from "@follow/utils/utils"
 
-import { useServerConfigs } from "~/atoms/server-configs"
+import { isSelfHosted, useServerConfigs } from "~/atoms/server-configs"
 import { useReplaceImgUrlIfNeed } from "~/lib/img-proxy"
 import { usePresentUserProfileModal } from "~/modules/profile/hooks"
 
@@ -73,7 +73,8 @@ export const UserAvatar = ({
           {renderUserData?.name?.[0]}
         </AvatarFallback>
       </Avatar>
-      {serverConfig?.PAYMENT_ENABLED &&
+      {!isSelfHosted &&
+        serverConfig?.PAYMENT_ENABLED &&
         !userId &&
         role !== UserRole.Free &&
         role !== UserRole.Trial && (

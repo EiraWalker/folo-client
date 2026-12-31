@@ -1,6 +1,9 @@
 import { useEntry } from "@follow/store/entry/hooks"
 import { transformVideoUrl } from "@follow/utils/url-for-video"
 
+import { isSelfHosted } from "~/atoms/server-configs"
+import { getFoloVideoEmbed } from "~/lib/foloscale-media"
+
 import { ArticleLayout } from "./ArticleLayout"
 import { PicturesLayout } from "./PicturesLayout"
 import type { EntryLayoutProps } from "./types"
@@ -18,12 +21,10 @@ export const MediaLayout: React.FC<EntryLayoutProps> = (props) => {
 
   // Detect media types - more comprehensive video detection
   const hasVideoMedia = entry.media?.some((media) => media.type === "video")
-  const hasVideoUrl =
-    transformVideoUrl({
-      url: entry.url ?? "",
-      isIframe: true,
-      attachments: entry.attachments,
-    }) !== null
+  const options = { url: entry.url ?? "", attachments: entry.attachments }
+  const hasVideoUrl = isSelfHosted
+    ? !!getFoloVideoEmbed(options)
+    : !!transformVideoUrl({ ...options, isIframe: true })
   const hasVideo = hasVideoMedia || hasVideoUrl
   const hasImages = entry.media?.some((media) => media.type === "photo")
 

@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto"
-import { selfHostedEnv } from "../../packages/internal/shared/src/env.rn"
+
 import type { ConfigContext, ExpoConfig } from "expo/config"
 import { resolve } from "pathe"
+
+import { selfHostedEnv } from "../../packages/internal/shared/src/env.rn"
 
 const PKG = require("./package.json") as typeof import("./package.json")
 
@@ -77,11 +79,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   })
 
   const identifier = process.env.FOLOSCALE_MOBILE_ID
-  if (selfHostedEnv && (!identifier || !/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(identifier) || identifier === "is.follow")) {
+  if (
+    selfHostedEnv &&
+    (!identifier ||
+      !/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$/.test(identifier) ||
+      identifier === "is.follow")
+  ) {
     throw new Error("Set FOLOSCALE_MOBILE_ID to a separate reverse-DNS app identifier")
   }
   const scope = selfHostedEnv
-    ? createHash("sha256").update(selfHostedEnv.API_URL + "\n" + selfHostedEnv.WEB_URL).digest("hex").slice(0, 12)
+    ? createHash("sha256")
+        .update(`${selfHostedEnv.API_URL}\n${selfHostedEnv.WEB_URL}`)
+        .digest("hex")
+        .slice(0, 12)
     : null
   const appIdentifier = scope ? `${identifier}.p${scope}` : "is.follow"
 
@@ -89,25 +99,29 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
 
     extra: {
-      ...(scope ? { foloscaleScheme: `foloscale-${scope}` } : {
-        eas: { projectId: "a6335b14-fb84-45aa-ba80-6f6ab8926920" },
-      }),
+      ...(scope
+        ? { foloscaleScheme: `foloscale-${scope}` }
+        : {
+            eas: { projectId: "a6335b14-fb84-45aa-ba80-6f6ab8926920" },
+          }),
       e2eEnvProfile: process.env.EXPO_PUBLIC_E2E_ENV_PROFILE ?? null,
       e2eLanguage: process.env.EXPO_PUBLIC_E2E_LANGUAGE ?? null,
     },
     owner: scope ? undefined : "follow",
-    updates: scope ? { enabled: false } : {
-      url: "https://ota.folo.is/manifest",
-      requestHeaders: {
-        "expo-channel-name": channelName,
-      },
-      codeSigningCertificate: "./code-signing/certificate.pem",
-      codeSigningMetadata: {
-        keyid: "main",
-        alg: "rsa-v1_5-sha256",
-      },
-      checkAutomatically: "NEVER",
-    },
+    updates: scope
+      ? { enabled: false }
+      : {
+          url: "https://ota.folo.is/manifest",
+          requestHeaders: {
+            "expo-channel-name": channelName,
+          },
+          codeSigningCertificate: "./code-signing/certificate.pem",
+          codeSigningMetadata: {
+            keyid: "main",
+            alg: "rsa-v1_5-sha256",
+          },
+          checkAutomatically: "NEVER",
+        },
     runtimeVersion,
 
     name: "Folo",
@@ -131,7 +145,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         CFBundleLocalizations: ["en", "ja", "zh-CN", "zh-TW", "fr-FR"],
         CFBundleDevelopmentRegion: "en",
       },
-      googleServicesFile: scope ? process.env.FOLOSCALE_GOOGLE_SERVICES_IOS : "./build/GoogleService-Info.plist",
+      googleServicesFile: scope
+        ? process.env.FOLOSCALE_GOOGLE_SERVICES_IOS
+        : "./build/GoogleService-Info.plist",
     },
     android: {
       package: appIdentifier,
@@ -151,7 +167,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         monochromeImage: adaptiveIconPath,
         backgroundColor: "#FF5C00",
       },
-      googleServicesFile: scope ? process.env.FOLOSCALE_GOOGLE_SERVICES_ANDROID : "./build/google-services.json",
+      googleServicesFile: scope
+        ? process.env.FOLOSCALE_GOOGLE_SERVICES_ANDROID
+        : "./build/google-services.json",
     },
     // web: {
     //   bundler: "metro",

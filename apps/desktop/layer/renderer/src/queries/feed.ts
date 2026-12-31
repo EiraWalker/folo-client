@@ -6,22 +6,24 @@ import { useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { ROUTE_FEED_IN_FOLDER, ROUTE_FEED_PENDING } from "~/constants"
 import { useAuthQuery } from "~/hooks/common"
 import { followClient } from "~/lib/api-client"
 import { defineQuery } from "~/lib/defineQuery"
 import { toastFetchError } from "~/lib/error-parser"
 
-type FeedQueryParams = { id?: string; url?: string }
+type FeedQueryParams = { id?: string; url?: string; instanceId?: string }
 
 export const feed = {
-  byId: ({ id, url }: FeedQueryParams) =>
+  byId: ({ id, url, instanceId }: FeedQueryParams) =>
     defineQuery(
-      ["feed", id, url],
+      ["feed", id, url, instanceId],
       async () =>
         feedSyncServices.fetchFeedById({
           id,
           url,
+          instanceId,
         }),
       {
         rootKey: ["feed"],
@@ -43,15 +45,17 @@ export const feed = {
     }),
 }
 
-export const useFeedQuery = ({ id, url }: FeedQueryParams) =>
+export const useFeedQuery = ({ id, url, instanceId }: FeedQueryParams) =>
   useAuthQuery(
     feed.byId({
       id,
       url,
+      instanceId,
     }),
     {
       enabled:
         (!!id || !!url) && id !== ROUTE_FEED_PENDING && !id?.startsWith(ROUTE_FEED_IN_FOLDER),
+      ...(isSelfHosted && !id && { staleTime: 0, retry: false }),
     },
   )
 
@@ -76,6 +80,9 @@ export const useRefreshFeedMutation = (feedId?: string) =>
   useMutation({
     mutationKey: ["refreshFeed", feedId],
     mutationFn: () => followClient.api.feeds.refresh({ id: feedId! }),
+    onSettled() {
+      if (isSelfHosted && feedId) void feed.byId({ id: feedId }).refetch()
+    },
     async onError(err) {
       toastFetchError(err)
     },
@@ -90,13 +97,19 @@ export const useResetFeed = () => {
       toastIDRef.current = toast.loading(t("sidebar.feed_actions.resetting_feed"))
       await followClient.api.feeds.reset({ id: feedId })
     },
-    onSuccess: () => {
+    onSuccess: (_data, feedId) => {
+      if (isSelfHosted) void feed.byId({ id: feedId }).refetch()
       toast.success(
         t("sidebar.feed_actions.reset_feed_success"),
         toastIDRef.current ? { id: toastIDRef.current } : undefined,
       )
     },
-    onError: () => {
+    onError: (error) => {
+      if (isSelfHosted) {
+        if (toastIDRef.current) toast.dismiss(toastIDRef.current)
+        toastFetchError(error)
+        return
+      }
       toast.error(
         t("sidebar.feed_actions.reset_feed_error"),
         toastIDRef.current ? { id: toastIDRef.current } : undefined,

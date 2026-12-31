@@ -1,12 +1,18 @@
 import { AutoResizeHeight } from "@follow/components/ui/auto-resize-height/index.js"
 import { Divider } from "@follow/components/ui/divider/index.js"
 import { useTranslation } from "react-i18next"
+import { Navigate } from "react-router"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useSubViewTitle } from "~/modules/app-layout/subview/hooks"
 import { MyWalletSection } from "~/modules/power/my-wallet-section"
 import { TransactionsSection } from "~/modules/power/transaction-section"
 
 export function Component() {
+  return isSelfHosted ? <Navigate to="/" replace /> : <OfficialWallet />
+}
+
+function OfficialWallet() {
   const { t } = useTranslation()
   useSubViewTitle(
     <div className="flex items-center gap-2">

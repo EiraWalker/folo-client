@@ -30,14 +30,14 @@ import { tracker } from "@follow/tracker"
 import { cn } from "@follow/utils/utils"
 import type { FeedAnalyticsModel, ParsedEntry } from "@follow-app/client-sdk"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation } from "@tanstack/react-query"
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { z } from "zod"
 
-import { useIsPaymentEnabled } from "~/atoms/server-configs"
+import { isSelfHosted, useIsPaymentEnabled } from "~/atoms/server-configs"
 import { Autocomplete } from "~/components/ui/auto-completion"
 import {
   useCurrentModal,
@@ -47,7 +47,9 @@ import {
 import { getRouteParams } from "~/hooks/biz/useRouteParams"
 import { useI18n } from "~/hooks/common"
 import { useFormHasChanges } from "~/hooks/common/useFormHasChanges"
+import { followApi } from "~/lib/api-client"
 import { getFetchErrorMessage, isPaidRSSHubRouteError, toastFetchError } from "~/lib/error-parser"
+import { InstanceSelect } from "~/modules/rsshub/InstanceSelect"
 import { useSettingModal } from "~/modules/settings/modal/useSettingModal"
 import { feed as feedQuery, useFeedQuery } from "~/queries/feed"
 
@@ -117,11 +119,20 @@ const PaidRouteRequired = ({ error }: { error: Error }) => {
 export const FeedForm: Component<{
   url?: string
   id?: string
+  instanceId?: string
   defaultValues?: FeedFormDataValuesType
 
   onSuccess?: () => void
-}> = ({ id: _id, defaultValues, url, onSuccess }) => {
-  const queryParams = { id: _id, url }
+}> = ({ id: _id, defaultValues, url, instanceId: initialInstanceId, onSuccess }) => {
+  const [instanceOverride, setInstanceOverride] = useState<string | null | undefined>(
+    initialInstanceId,
+  )
+  const isRSSHubURL = isSelfHosted && !!url?.startsWith("rsshub://")
+  const queryParams = {
+    id: _id,
+    url,
+    instanceId: isRSSHubURL && !_id ? (instanceOverride ?? undefined) : undefined,
+  }
 
   const feedQuery = useFeedQuery(queryParams)
 
@@ -130,7 +141,16 @@ export const FeedForm: Component<{
     id,
     url,
   }) as FeedModel | undefined
-  const feed = feedFromStore || (feedQuery.data?.feed as FeedModel | undefined)
+  const preview = feedQuery.data?.feed as
+    | (FeedModel & {
+        rsshubProvider?: { id: string; baseUrl: string }
+      })
+    | undefined
+  const selectInstance = isRSSHubURL || (isSelfHosted && !!preview?.url?.startsWith("rsshub://"))
+  const feed = selectInstance ? preview : feedFromStore || preview
+  const boundProvider = feedQuery.data?.subscription ? (preview?.rsshubInstanceId ?? null) : null
+  const instanceId = instanceOverride === undefined ? boundProvider : instanceOverride
+  const providerChanged = selectInstance && instanceId !== boundProvider
 
   const { t } = useTranslation()
 
@@ -149,11 +169,23 @@ export const FeedForm: Component<{
 
   return (
     <div
+      data-testid="feed-form-container"
       className={cn(
         "flex h-full max-h-[calc(100vh-300px)] flex-col",
         "mx-auto min-h-[420px] w-full max-w-[550px] lg:min-w-[550px]",
       )}
     >
+      {selectInstance && (
+        <InstanceSelect
+          value={instanceId ?? undefined}
+          onChange={(id) => setInstanceOverride(id ?? null)}
+        />
+      )}
+      {preview?.rsshubProvider && isSelfHosted && (
+        <p className="mb-2 text-xs text-text-secondary">
+          {t("discover.local.preview_provider", { url: preview.rsshubProvider.baseUrl })}
+        </p>
+      )}
       {useMemo(() => {
         switch (true) {
           case !!feed: {
@@ -175,6 +207,7 @@ export const FeedForm: Component<{
                         defaultValues,
                         id,
                         url,
+                        instanceId: providerChanged ? instanceId : undefined,
 
                         onSuccess,
                         isLoading: feedQuery.isLoading,
@@ -197,7 +230,7 @@ export const FeedForm: Component<{
               </div>
             )
           }
-          case isPaidRSSHubRouteError(feedQuery.error): {
+          case !isSelfHosted && isPaidRSSHubRouteError(feedQuery.error): {
             return <PaidRouteRequired error={feedQuery.error!} />
           }
           case !!feedQuery.error: {
@@ -230,6 +263,8 @@ export const FeedForm: Component<{
         feedQuery.error,
         feedQuery.isLoading,
         id,
+        instanceId,
+        providerChanged,
         isInModal,
         onSuccess,
         t,
@@ -249,6 +284,8 @@ const getDefaultFollowView = () => {
 const FeedInnerForm = ({
   defaultValues,
   id,
+  url,
+  instanceId,
 
   onSuccess,
   subscriptionData,
@@ -261,6 +298,8 @@ const FeedInnerForm = ({
 }: {
   defaultValues?: z.infer<typeof formSchema>
   id?: string
+  url?: string
+  instanceId?: string | null
 
   onSuccess?: () => void
   subscriptionData?: {
@@ -288,8 +327,10 @@ const FeedInnerForm = ({
   })
 
   const { setClickOutSideToDismiss, dismiss } = useCurrentModal()
+  const queryClient = useQueryClient()
 
-  const hasUnsavedChanges = useFormHasChanges(form)
+  const hasFormChanges = useFormHasChanges(form)
+  const hasUnsavedChanges = hasFormChanges || instanceId !== undefined
   useEffect(() => {
     setClickOutSideToDismiss(!hasUnsavedChanges)
   }, [hasUnsavedChanges, setClickOutSideToDismiss])
@@ -346,9 +387,12 @@ const FeedInnerForm = ({
       } as const
 
       if (isEdit) {
-        return subscriptionSyncService.edit(body)
+        return subscriptionSyncService.edit(body, isSelfHosted ? instanceId : undefined)
       } else {
-        return subscriptionSyncService.subscribe(body)
+        return subscriptionSyncService.subscribe({
+          ...body,
+          ...(isSelfHosted && instanceId ? { instanceId } : {}),
+        })
       }
     },
     onSuccess: (_data, { isEdit }) => {
@@ -356,6 +400,10 @@ const FeedInnerForm = ({
       if (feedId) {
         feedQuery.byId({ id: feedId }).invalidate()
       }
+      if (isSelfHosted && url) {
+        void feedQuery.byId({ url }).invalidate({ keyExtractor: (key) => key.slice(0, 3) })
+      }
+      if (isSelfHosted) void queryClient.invalidateQueries({ queryKey: ["local-categories"] })
       toast(isEdit ? t("feed_form.updated") : t("feed_form.followed"), {
         duration: 1000,
       })
@@ -381,16 +429,19 @@ const FeedInnerForm = ({
   const isLoggedIn = useIsLoggedIn()
 
   const categories = useCategories()
+  const localCategories = useQuery({
+    queryKey: ["local-categories"],
+    queryFn: async () => (await followApi.categories.get()).data,
+    enabled: isSelfHosted && isLoggedIn,
+    staleTime: 0,
+  })
 
   const suggestions = useMemo(
     () =>
-      (
-        categories?.map((i) => ({
-          name: i,
-          value: i,
-        })) || []
-      ).sort((a, b) => a.name.localeCompare(b.name)),
-    [categories],
+      [...new Set([...(categories ?? []), ...(localCategories.data ?? [])])]
+        .map((name) => ({ name, value: name }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [categories, localCategories.data],
   )
 
   const fillDefaultTitle = useCallback(() => {
@@ -403,7 +454,12 @@ const FeedInnerForm = ({
 
   return (
     <div className="flex flex-1 flex-col gap-y-4">
-      <FeedSummary isLoading={isLoading} feed={feed} analytics={analytics} showAnalytics />
+      <FeedSummary
+        isLoading={isLoading}
+        feed={feed}
+        analytics={analytics}
+        showAnalytics={!isSelfHosted}
+      />
       <Form {...form}>
         <form
           id="feed-form"
@@ -411,6 +467,21 @@ const FeedInnerForm = ({
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-1 flex-col gap-y-4 px-1"
         >
+          {isSelfHosted && !!entries?.length && (
+            <section
+              data-testid="feed-form-preview-entries"
+              className="rounded-lg border border-fill-secondary p-3"
+            >
+              <h3 className="text-sm font-medium">{t("discover.local.latest_entries")}</h3>
+              <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-text-secondary">
+                {entries.map((entry) => (
+                  <li key={entry.id} className="truncate">
+                    {entry.title || entry.url}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <FormField
             control={form.control}
             name="title"
@@ -456,6 +527,7 @@ const FeedInnerForm = ({
                   <div>
                     <Autocomplete
                       aria-label={t("feed_form.select_category")}
+                      data-testid="feed-form-category-input"
                       maxHeight={window.innerHeight < 600 ? 120 : 240}
                       suggestions={suggestions}
                       {...(field as any)}

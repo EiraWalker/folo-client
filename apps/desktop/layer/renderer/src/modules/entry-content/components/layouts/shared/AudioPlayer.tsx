@@ -92,8 +92,9 @@ export const ArticleAudioPlayer: React.FC<AudioPlayerProps> = ({ entryId, classN
     AudioPlayer.forward(10)
   }, [isCurrentAudio])
 
-  // Only show progress for current audio, otherwise reset to 0
-  const displayCurrentTime = isCurrentAudio ? currentTime || 0 : 0
+  const displayCurrentTime = isCurrentAudio
+    ? currentTime || 0
+    : audioAttachment?.media_progression || 0
   // Use player duration first, fallback to attachment duration, then 0
   const displayDuration = isCurrentAudio
     ? duration && duration > 0 && duration !== Infinity

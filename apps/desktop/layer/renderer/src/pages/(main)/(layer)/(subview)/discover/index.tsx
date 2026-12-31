@@ -2,6 +2,7 @@ import { cn } from "@follow/utils/utils"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { AppErrorBoundary } from "~/components/common/AppErrorBoundary"
 import { ErrorComponentType } from "~/components/errors/enum"
 import { useSubViewTitle } from "~/modules/app-layout/subview/hooks"
@@ -46,7 +47,7 @@ export function Component() {
         </div>
       </Section>
 
-      {!hasSearchData && (
+      {!isSelfHosted && !hasSearchData && (
         <Section className="mt-8">
           <AppErrorBoundary errorType={ErrorComponentType.RSSHubDiscoverError}>
             <DiscoveryContent />

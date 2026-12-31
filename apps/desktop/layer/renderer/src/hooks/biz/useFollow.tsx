@@ -6,6 +6,7 @@ import { useNavigate } from "react-router"
 import { withoutTrailingSlash, withTrailingSlash } from "ufo"
 
 import { previewBackPath } from "~/atoms/preview"
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 import type { FeedFormDataValuesType } from "~/modules/discover/FeedForm"
 import { FeedForm } from "~/modules/discover/FeedForm"
@@ -16,6 +17,7 @@ export interface FollowOptions {
   isList: boolean
   id?: string
   url?: string
+  instanceId?: string
 
   onSuccess?: () => void
   defaultValues?: Partial<ListFormDataValuesType> | Partial<FeedFormDataValuesType>
@@ -31,7 +33,8 @@ export const useFollow = () => {
       const feed =
         getFeedByIdOrUrl({ id: options?.id, url: withTrailingSlash(options?.url) }) ??
         getFeedByIdOrUrl({ id: options?.id, url: withoutTrailingSlash(options?.url) })
-      const id = options?.id || feed?.id
+      const chooseInstance = isSelfHosted && !options?.id && options?.url?.startsWith("rsshub://")
+      const id = options?.id || (chooseInstance ? undefined : feed?.id)
       const url = feed?.type === "feed" ? feed.url : options?.url
       const subscription = getSubscriptionByFeedId(id)
       const isFollowed = !!subscription
@@ -66,6 +69,7 @@ export const useFollow = () => {
             <FeedForm
               id={id}
               url={url}
+              instanceId={options?.instanceId}
               defaultValues={options?.defaultValues as FeedFormDataValuesType}
               onSuccess={onSuccess}
             />
@@ -73,6 +77,6 @@ export const useFollow = () => {
         },
       })
     },
-    [present],
+    [navigate, present],
   )
 }

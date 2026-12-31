@@ -20,7 +20,7 @@ import {
   setReadabilityStatus,
   useEntryIsInReadability,
 } from "~/atoms/readability"
-import { useIsPaymentEnabled } from "~/atoms/server-configs"
+import { isSelfHosted, useIsPaymentEnabled } from "~/atoms/server-configs"
 import { useIntegrationSettingValue } from "~/atoms/settings/integration"
 import { useShowSourceContent } from "~/atoms/source-content"
 import { ipcServices } from "~/lib/client"
@@ -53,18 +53,20 @@ export const toggleEntryReadability = async ({ id, url }: { id: string; url: str
       [id]: ReadabilityStatus.WAITING,
     })
     try {
-      await entrySyncServices.fetchEntryReadabilityContent(id, async () => {
-        const res = await ipcServices?.reader.readability({ url })
-        return res?.content
-      })
-
-      setReadabilityStatus({
-        [id]: ReadabilityStatus.SUCCESS,
-      })
+      let result = ReadabilityStatus.SUCCESS
+      if (isSelfHosted) {
+        await entrySyncServices.fetchEntryReadabilityContent(id, undefined, () => {
+          result = ReadabilityStatus.FEED_FALLBACK
+        })
+      } else {
+        await entrySyncServices.fetchEntryReadabilityContent(id, async () => {
+          const res = await ipcServices?.reader.readability({ url })
+          return res?.content
+        })
+      }
+      setReadabilityStatus({ [id]: result })
     } catch {
-      setReadabilityStatus({
-        [id]: ReadabilityStatus.FAILURE,
-      })
+      setReadabilityStatus({ [id]: ReadabilityStatus.FAILURE })
     }
   } else {
     setReadabilityStatus({
@@ -398,6 +400,7 @@ export const useEntryActions = ({ entryId, view }: { entryId: string; view: Feed
             }
           : runCmdFn(COMMAND_ID.entry.toggleAITranslation, []),
         hide:
+          isSelfHosted ||
           isShowAITranslationAuto ||
           ([FeedViewType.SocialMedia, FeedViewType.Videos] as (number | undefined)[]).includes(
             view,
@@ -444,6 +447,7 @@ export const useEntryActions = ({ entryId, view }: { entryId: string; view: Feed
 
       new EntryActionMenuItem({
         id: COMMAND_ID.entry.tts,
+        hide: isSelfHosted,
         onClick: runCmdFn(COMMAND_ID.entry.tts, [{ entryId }]),
         shortcut: shortcuts[COMMAND_ID.entry.tts],
         entryId,

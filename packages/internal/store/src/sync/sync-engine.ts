@@ -303,12 +303,12 @@ class SyncEngine implements Resetable {
   }
 
   /** Take the server's current id, then load full snapshots. Later pulls are incremental. */
-  bootstrap() {
-    this.bootstrapping = this.loadSnapshots()
+  bootstrap({ reset = false }: { reset?: boolean } = {}) {
+    this.bootstrapping = this.loadSnapshots(reset)
     return this.bootstrapping
   }
 
-  private async loadSnapshots() {
+  private async loadSnapshots(reset: boolean) {
     let lastSyncId: number
     try {
       const response = await syncApi().state()
@@ -323,6 +323,11 @@ class SyncEngine implements Resetable {
     // outbox replay on a fresh profile is acknowledged while the snapshots load.
     setSyncEngineBootstrapping(true)
     try {
+      if (reset) {
+        this.unreadSnapshotSyncId = 0
+        transactionQueue.rebaseSyncCursor(lastSyncId)
+        await SyncMetaService.set(UNREAD_SNAPSHOT_SYNC_ID_KEY, "0")
+      }
       await subscriptionSyncService.fetch()
       await this.markCalibrated(SUBSCRIPTIONS_CALIBRATED_AT_KEY)
       // The snapshot reflects at least the id read above; the response may name a later one.
@@ -330,6 +335,7 @@ class SyncEngine implements Resetable {
       await this.markCalibrated(UNREAD_CALIBRATED_AT_KEY)
       await this.bootstrapRegisteredModels({ force: true })
       await this.setLastSyncId(lastSyncId)
+      if (reset) void invalidateEntriesQuery({ all: true })
     } finally {
       setSyncEngineBootstrapping(false)
     }
@@ -344,6 +350,7 @@ class SyncEngine implements Resetable {
       Array.from(getSyncModelHandlers(), async ([model, handler]) => {
         if (!handler.bootstrap) return
         const key = modelBootstrappedKey(model)
+        if (force) await SyncMetaService.delete(key)
         try {
           if (!force && (await SyncMetaService.get(key)) !== null) return
           await handler.bootstrap()
@@ -473,7 +480,7 @@ class SyncEngine implements Resetable {
 
       const { data } = response
       if (data.reset) {
-        await this.bootstrap()
+        await this.bootstrap({ reset: true })
         return true
       }
 

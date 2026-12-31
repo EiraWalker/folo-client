@@ -8,11 +8,25 @@ import { useSetAtom } from "jotai"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useSendAIShortcut } from "~/modules/ai-chat/hooks/useSendAIShortcut"
 import { aiTimelineEnabledAtom } from "~/modules/entry-column/atoms/ai-timeline"
 import { useSettingModal } from "~/modules/settings/modal/use-setting-modal-hack"
 
 export const EntryPlaceholderLogo = () => {
+  return isSelfHosted ? <LocalEntryPlaceholder /> : <OfficialEntryPlaceholder />
+}
+
+function LocalEntryPlaceholder() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex w-full items-center justify-center text-text-secondary" data-hide-in-print>
+      {t("entry_content.placeholder.select_entry")}
+    </div>
+  )
+}
+
+function OfficialEntryPlaceholder() {
   const { t } = useTranslation()
   const { sendAIShortcut } = useSendAIShortcut()
   const setAiTimelineEnabled = useSetAtom(aiTimelineEnabledAtom)

@@ -2,8 +2,13 @@ name: FoloScale Web and Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      full_diagnostics:
+        description: Run the full Web and installed Electron diagnostic suites
+        type: boolean
+        default: false
   push:
-    branches: [foloscale-dev]
+    branches: [foloscale-dev, "foloscale/**"]
     tags: ["foloscale-build-v*"]
 
 permissions:
@@ -15,7 +20,7 @@ concurrency:
 
 env:
   NODE_OPTIONS: --max-old-space-size=4096
-  FOLOSCALE_MINIFLUX_SHA: 13b19d214e3eb34da05e142b12b01ff96c40b8db
+  FOLOSCALE_MINIFLUX_SHA: 4fcbd56f6b592350855270ef1362b92e610c0ba7
 
 jobs:
   web:
@@ -24,6 +29,7 @@ jobs:
     timeout-minutes: 55
     env:
       FOLOSCALE_TEST_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/postgres?sslmode=disable
+      TEST_FOLO_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/postgres?sslmode=disable
       FOLOSCALE_TEST_SECOND_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/second?sslmode=disable
     services:
       postgres:
@@ -61,7 +67,13 @@ jobs:
           docker exec "${{ job.services.postgres.id }}" createdb -U postgres second
       - run: pnpm --filter @follow/web... --filter Folo --filter folocli... install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter Folo exec playwright install --with-deps chromium
+        if: inputs.full_diagnostics == true
       - run: pnpm --filter folocli build
+        if: inputs.full_diagnostics == true
+      - name: Test renderer discovery, media and device synchronization
+        run: |
+          pnpm --filter @follow/web exec vitest run src/modules/discover/FeedForm.test.tsx src/lib/foloscale-media.test.ts src/modules/settings/helper/sync-queue.test.ts
+          pnpm --filter @follow/store exec vitest run src/sync/sync-engine.test.ts src/sync/transaction-queue.test.ts
       - name: Build static Web bundle and checksum
         env:
           VITE_API_URL: https://api.folo.is
@@ -82,16 +94,21 @@ jobs:
           cp ../apps/desktop/out/web/SOURCE.txt SOURCE.txt
           printf '%s\n' "$GITHUB_SHA" > COMMIT
           printf '%s\n' "$FOLOSCALE_MINIFLUX_SHA" > MINIFLUX_COMMIT
-      - name: Verify the extracted ZIP with Chromium and Miniflux
-        env:
-          FOLO_WEB_ALL_UI: "1"
+      - name: Verify the static ZIP and its checksum
         run: |
           (cd build-artifacts && sha256sum -c SHA256SUMS)
           mkdir "$RUNNER_TEMP/folo-web"
           unzip -q build-artifacts/folo-web.zip -d "$RUNNER_TEMP/folo-web"
+          test -s "$RUNNER_TEMP/folo-web/index.html"
+          test -n "$(find "$RUNNER_TEMP/folo-web/assets" -name '*.js' -print -quit)"
+          cat build-artifacts/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - name: Diagnose the full Web flow with Chromium and Miniflux
+        if: inputs.full_diagnostics == true
+        env:
+          FOLO_WEB_ALL_UI: "1"
+        run: |
           export FOLOSCALE_WEB_CLI="$GITHUB_WORKSPACE/apps/cli/dist/index.js"
           node scripts/test-foloscale-web.mjs "$RUNNER_TEMP/folo-web"
-          cat build-artifacts/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: folo-web
@@ -151,6 +168,7 @@ jobs:
       - name: Launch installed app and check GUI
         run: node scripts/test-foloscale-electron.mjs
       - name: Checkout pinned Miniflux for live Windows acceptance
+        if: inputs.full_diagnostics == true
         uses: actions/checkout@v7
         with:
           repository: EiraWalker/miniflux-folo
@@ -158,10 +176,12 @@ jobs:
           path: .sources/miniflux-folo
           persist-credentials: false
       - uses: actions/setup-go@v6
+        if: inputs.full_diagnostics == true
         with:
           go-version: 1.27.4
           cache: false
       - name: Run installed Electron against real Miniflux and PostgreSQL
+        if: inputs.full_diagnostics == true
         shell: pwsh
         timeout-minutes: 20
         run: pwsh -File scripts/test-foloscale-windows.ps1

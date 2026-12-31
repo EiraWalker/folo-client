@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next"
 import { currentSupportedLanguages } from "~/@types/constants"
 import { defaultResources } from "~/@types/default-resource"
 import { langLoadingLockMapAtom } from "~/atoms/lang"
-import { useIsPaymentEnabled } from "~/atoms/server-configs"
+import { isSelfHosted, useIsPaymentEnabled } from "~/atoms/server-configs"
 import {
   DEFAULT_ACTION_LANGUAGE,
   getGeneralSettings,
@@ -36,8 +36,8 @@ import { ipcServices } from "~/lib/client"
 import { setTranslationCache } from "~/modules/entry-content/atoms"
 import { fetchTtsVoices } from "~/modules/player/tts-service"
 
-import { FoloScaleServerSettingsButton } from "../FoloScaleServer"
 import { PaidBadge, SettingDescription, SettingInput, SettingSwitch } from "../control"
+import { FoloScaleServerSettingsButton } from "../FoloScaleServer"
 import { createSetting } from "../helper/builder"
 import { SettingPaidLevels } from "../helper/setting-builder"
 import {
@@ -125,19 +125,21 @@ export const SettingGeneral = () => {
           IN_ELECTRON && MinimizeToTraySetting,
           LanguageSelector,
 
-          {
+          !isSelfHosted && {
             type: "title",
             value: t("general.action.title"),
           },
-          defineSettingItem("summary", {
-            label: t("general.action.summary.label"),
-            description: t("general.action.summary.description"),
-          }),
-          hasFreeTranslationTrial && translationSetting
-            ? { ...translationSetting, paidLevel: SettingPaidLevels.FreeLimited }
-            : translationSetting,
-          TranslationModeSelector,
-          ActionLanguageSelector,
+          !isSelfHosted &&
+            defineSettingItem("summary", {
+              label: t("general.action.summary.label"),
+              description: t("general.action.summary.description"),
+            }),
+          !isSelfHosted &&
+            (hasFreeTranslationTrial && translationSetting
+              ? { ...translationSetting, paidLevel: SettingPaidLevels.FreeLimited }
+              : translationSetting),
+          !isSelfHosted && TranslationModeSelector,
+          !isSelfHosted && ActionLanguageSelector,
 
           {
             type: "title",
@@ -197,9 +199,9 @@ export const SettingGeneral = () => {
             description: t("general.mark_as_read.render.description"),
           }),
 
-          { type: "title", value: "TTS" },
+          !isSelfHosted && { type: "title", value: "TTS" },
 
-          VoiceSelector,
+          !isSelfHosted && VoiceSelector,
 
           { type: "title", value: t("general.network") },
           IN_ELECTRON && NettingSetting,

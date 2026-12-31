@@ -2411,6 +2411,42 @@ describe("syncEngine", () => {
     expect(syncEngine.getLastSyncId()).toBe(99)
   })
 
+  it("rebases unread and timeline snapshots when a restored server rewinds the log", async () => {
+    seedCursor(99)
+    syncMetaStore.set("unreadSnapshotSyncId", "99")
+    deltaMock.mockResolvedValue(deltaResponse([], { reset: true, lastSyncId: 5 }))
+    stateMock.mockResolvedValue({ code: 0, data: { lastSyncId: 5 } })
+
+    await syncEngine.pull("interval")
+
+    expect(syncEngine.getLastSyncId()).toBe(5)
+    expect(transactionQueue.getSyncedThrough()).toBe(5)
+    expect(syncMetaStore.get("unreadSnapshotSyncId")).toBe("5")
+    expect(invalidateEntriesQueryMock).toHaveBeenCalledWith({ all: true })
+  })
+
+  it("retries a previously bootstrapped model when its reset snapshot fails", async () => {
+    seedCursor(99)
+    syncMetaStore.set("bootstrapped:setting", "1")
+    deltaMock
+      .mockResolvedValueOnce(deltaResponse([], { reset: true, lastSyncId: 5 }))
+      .mockResolvedValueOnce(deltaResponse([], { lastSyncId: 5 }))
+    stateMock.mockResolvedValue({ code: 0, data: { lastSyncId: 5 } })
+    const bootstrap = vi.fn(async () => {}).mockRejectedValueOnce(new Error("offline"))
+    const unregister = registerSyncModel("setting", { bootstrap, apply: vi.fn() })
+
+    try {
+      await syncEngine.pull("interval")
+      expect(syncMetaStore.has("bootstrapped:setting")).toBe(false)
+
+      await syncEngine.pull("interval")
+      expect(bootstrap).toHaveBeenCalledTimes(2)
+      expect(syncMetaStore.get("bootstrapped:setting")).toBe("1")
+    } finally {
+      unregister()
+    }
+  })
+
   it("falls back to the full refetch behaviour when the server has no sync endpoints", async () => {
     stateMock.mockRejectedValue(new FollowAPIError("not found", 404))
 

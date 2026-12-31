@@ -2,6 +2,7 @@ import { atom } from "jotai"
 
 import { createAtomHooks } from "~/lib/jotai"
 
+import { isSelfHosted } from "./server-configs"
 import { useGeneralSettingKey } from "./settings/general"
 
 export const [, , useShowAISummaryOnce, , getShowAISummaryOnce, setShowAISummaryOnce] =
@@ -12,11 +13,12 @@ export const enableShowAISummaryOnce = () => setShowAISummaryOnce(true)
 export const disableShowAISummaryOnce = () => setShowAISummaryOnce(false)
 
 export const useShowAISummaryAuto = (settings?: boolean | null) => {
-  return useGeneralSettingKey("summary") || !!settings
+  const automatic = useGeneralSettingKey("summary")
+  return !isSelfHosted && (automatic || !!settings)
 }
 
 export const useShowAISummary = (settings?: boolean | null) => {
   const showAISummaryAuto = useShowAISummaryAuto(settings)
   const showAISummaryOnce = useShowAISummaryOnce()
-  return showAISummaryAuto || showAISummaryOnce || !!settings
+  return !isSelfHosted && (showAISummaryAuto || showAISummaryOnce || !!settings)
 }

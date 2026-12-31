@@ -86,6 +86,12 @@ describe("test `transformUriPath()`", () => {
 })
 
 describe("test `regexpPathToPath()`", () => {
+  test("fills required and optional RSSHub path segments", () => {
+    expect(regexpPathToPath("/items/:path+", { path: "a/b" })).toBe("/items/a/b")
+    expect(regexpPathToPath("/items/:path*", {})).toBe("/items")
+    expect(regexpPathToPath("/items/:path*", { path: "a/b c" })).toBe("/items/a/b%20c")
+  })
+
   test("normal path", () => {
     expect(regexpPathToPath("/issues/all", {})).toMatchInlineSnapshot(`"/issues/all"`)
   })

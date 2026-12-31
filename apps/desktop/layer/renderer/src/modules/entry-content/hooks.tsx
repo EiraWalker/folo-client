@@ -8,7 +8,11 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { useShowAITranslation } from "~/atoms/ai-translation"
-import { useEntryIsInReadability, useEntryIsInReadabilitySuccess } from "~/atoms/readability"
+import {
+  isInReadability,
+  ReadabilityStatus,
+  useEntryInReadabilityStatus,
+} from "~/atoms/readability"
 import { useActionLanguage, useGeneralSettingKey } from "~/atoms/settings/general"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 
@@ -45,8 +49,10 @@ export const useEntryContent = (entryId: string) => {
   })
   const { error, data, isPending } = usePrefetchEntryDetail(entryId)
 
-  const isInReadabilityMode = useEntryIsInReadability(entryId)
-  const isReadabilitySuccess = useEntryIsInReadabilitySuccess(entryId)
+  const readabilityStatus = useEntryInReadabilityStatus(entryId)
+  const isInReadabilityMode =
+    isInReadability(readabilityStatus) && readabilityStatus !== ReadabilityStatus.FEED_FALLBACK
+  const isReadabilitySuccess = readabilityStatus === ReadabilityStatus.SUCCESS
 
   const enableTranslation = useShowAITranslation()
   const userRole = useUserRole()

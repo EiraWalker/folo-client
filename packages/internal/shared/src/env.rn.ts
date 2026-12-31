@@ -11,21 +11,30 @@ const selfHostedWeb = process.env.EXPO_PUBLIC_FOLOSCALE_WEB_URL
 function httpsOrigin(value: string | undefined) {
   if (!value) throw new Error("Both FoloScale origins are required")
   const url = new URL(value)
-  if (url.protocol !== "https:" || url.username || url.password ||
-      url.pathname !== "/" || url.search || url.hash) {
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash
+  ) {
     throw new Error("FoloScale mobile builds require HTTPS origins")
   }
   return url.origin
 }
 
-export const selfHostedEnv = selfHostedAPI || selfHostedWeb ? {
-  API_URL: httpsOrigin(selfHostedAPI),
-  WEB_URL: httpsOrigin(selfHostedWeb),
-  OTA_URL: httpsOrigin(selfHostedWeb),
-  INBOXES_EMAIL: "",
-  POSTHOG_KEY: undefined,
-  POSTHOG_HOST: undefined,
-} : null
+export const selfHostedEnv =
+  selfHostedAPI || selfHostedWeb
+    ? {
+        API_URL: httpsOrigin(selfHostedAPI),
+        WEB_URL: httpsOrigin(selfHostedWeb),
+        OTA_URL: httpsOrigin(selfHostedWeb),
+        INBOXES_EMAIL: "",
+        POSTHOG_KEY: undefined,
+        POSTHOG_HOST: undefined,
+      }
+    : null
 
 const envProfileMap = {
   prod: {

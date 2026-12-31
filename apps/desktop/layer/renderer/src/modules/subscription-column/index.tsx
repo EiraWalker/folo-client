@@ -19,7 +19,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Trans, useTranslation } from "react-i18next"
 
 import { useRootContainerElement } from "~/atoms/dom"
-import { useIsInMASReview } from "~/atoms/server-configs"
+import { isSelfHosted, useIsInMASReview } from "~/atoms/server-configs"
 import { useUISettingKey } from "~/atoms/settings/ui"
 import { setTimelineColumnShow, useSubscriptionColumnShow } from "~/atoms/sidebar"
 import { Focusable } from "~/components/common/Focusable"
@@ -274,6 +274,7 @@ const TabsRow: FC = () => {
 const STARTER_SUBSCRIPTION_CATEGORY = "Recommended"
 
 const SubscriptionLimitNotice: FC = () => {
+  const { t } = useTranslation("app")
   const feedSubscriptions = useAllFeedSubscription()
   const { feedLimit, rsshubLimit } = useUserSubscriptionLimit()
   const isInMASReview = useIsInMASReview()
@@ -306,6 +307,13 @@ const SubscriptionLimitNotice: FC = () => {
   }
   if (isInMASReview) {
     return null
+  }
+  if (isSelfHosted) {
+    return (
+      <p role="status" className="my-1 bg-red/10 px-2 py-2 text-xs text-red">
+        {t("subscription_limit_local", { count: feedCount, limit: feedLimit })}
+      </p>
+    )
   }
 
   return (

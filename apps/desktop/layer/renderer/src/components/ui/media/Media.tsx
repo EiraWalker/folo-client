@@ -9,6 +9,7 @@ import { Blurhash, BlurhashCanvas } from "react-blurhash"
 import { Trans, useTranslation } from "react-i18next"
 import { useEventCallback } from "usehooks-ts"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useGeneralSettingKey } from "~/atoms/settings/general"
 import { useCanUseImageProxy, useGetImageProxyUrl } from "~/lib/img-proxy"
 import { saveImageDimensionsToDb } from "~/store/image/db"
@@ -100,7 +101,7 @@ const MediaImpl: FC<MediaProps> = ({
       width: proxy?.width || 0,
       height: proxy?.height || 0,
       canUseProxy,
-      useProxy: !!proxy,
+      useProxy: !!proxy && !isSelfHosted,
       preferOrigin,
     })
   }, [src, proxy, preferOrigin, canUseProxy])

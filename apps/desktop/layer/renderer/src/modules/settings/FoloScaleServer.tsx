@@ -1,5 +1,5 @@
-import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import type { FoloScaleServer as Server } from "@follow/shared/foloscale-desktop"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 

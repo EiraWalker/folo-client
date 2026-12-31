@@ -1,6 +1,7 @@
 import { useWhoami } from "@follow/store/user/hooks"
 import { useCallback, useEffect, useMemo, useState } from "react"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useAuthQuery } from "~/hooks/common/useBizQuery"
 import { settings } from "~/queries/settings"
 
@@ -14,7 +15,10 @@ export type AppTipDismissChangeDetail = {
 export const useNewUserGuideState = () => {
   const user = useWhoami()
 
-  const dismissKey = useMemo(() => (user ? `${APP_TIP_STORAGE_PREFIX}:${user.id}` : null), [user])
+  const dismissKey = useMemo(
+    () => (!isSelfHosted && user ? `${APP_TIP_STORAGE_PREFIX}:${user.id}` : null),
+    [user],
+  )
   const [hasDismissed, setHasDismissed] = useState(() => readDismissed(dismissKey))
   // An account that has synced settings once can never count as new again. Remembering that
   // keeps this hook, which is mounted with the entry list, from requesting `/settings` on
@@ -25,7 +29,7 @@ export const useNewUserGuideState = () => {
   )
 
   const { data: remoteSettings, isLoading } = useAuthQuery(settings.get(), {
-    ...((!user || hasDismissed || isKnownExistingUser) && { enabled: false }),
+    ...((isSelfHosted || !user || hasDismissed || isKnownExistingUser) && { enabled: false }),
   })
 
   useEffect(() => {
@@ -78,7 +82,10 @@ export const useNewUserGuideState = () => {
   )
 
   const isNewUser =
-    !isLoading && remoteSettings && Object.keys(remoteSettings.updated ?? {}).length === 0
+    !isSelfHosted &&
+    !isLoading &&
+    remoteSettings &&
+    Object.keys(remoteSettings.updated ?? {}).length === 0
   const eligibleForGuide = Boolean(user && isNewUser)
   const shouldShowNewUserGuide = eligibleForGuide && !hasDismissed
 

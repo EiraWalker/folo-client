@@ -5,13 +5,16 @@ import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { setTimeout as delay } from "node:timers/promises"
 
+import { fixtureRSSHub, subscribeBilibili } from "./foloscale-feed-fixture.mjs"
+
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url))
 const { expect: playwrightExpect } = require("@playwright/test")
 const expect = playwrightExpect.configure({ timeout: 30_000 })
 
 const database = process.env.FOLOSCALE_WINDOWS_DB
 const executable = process.env.FOLOSCALE_BIN
-const email = "windows-reader@example.test"
+const email = "windows-fixture-reader"
+const fixtureKey = "windows-fixture-key"
 const password = "windows-fixture-password-only"
 const admin = "windows-fixture-admin"
 const hits = new Set()
@@ -54,7 +57,7 @@ async function start(port, db, fixture) {
       FOLO_ENABLED: "1",
       FOLO_API_HOSTS: `127.0.0.1:${port}`,
       FOLO_TRUSTED_RSSHUB_BASES: `${fixture}/hub/`,
-      FOLO_TRUSTED_FEED_BASES: `${fixture}/ordinary/`,
+      FOLO_TRUSTED_FEED_BASES: `${fixture}/ordinary/,${fixture}/hub/`,
       FOLO_SUBSCRIPTION_LIMIT: "50",
       FETCHER_ALLOW_PRIVATE_NETWORKS: "0",
       HTTP_CLIENT_TIMEOUT: "2",
@@ -106,10 +109,9 @@ export async function runAcceptance({
   const fixture = await listen((req, res) => {
     const url = new URL(req.url, "http://fixture.invalid")
     const route = /^\/hub\/windows\/item\/(\d+)$/.exec(url.pathname)
-    if (url.pathname === "/hub/") return res.end("RSSHub fixture ready")
+    if (fixtureRSSHub(req, res, fixtureKey)) return
     if (url.pathname !== "/ordinary/rss.xml" && !route) return res.writeHead(404).end()
-    if (route && url.searchParams.get("key") !== "windows-fixture-key")
-      return res.writeHead(403).end()
+    if (route && url.searchParams.get("key") !== fixtureKey) return res.writeHead(403).end()
     hits.add(url.pathname)
     const id = route?.[1] ?? "RSS"
     return res.writeHead(200, { "Content-Type": "application/rss+xml" }).end(
@@ -147,6 +149,19 @@ export async function runAcceptance({
     await getPage().evaluate(() => localStorage.setItem("fixture-official-storage", "official"))
     await switchServer(first.origin)
     const context = getBrowser().contexts()[0]
+    const currentSessionCookie = async () =>
+      (await getBrowser().contexts()[0].cookies(first.origin)).find(
+        ({ name, value }) => name.endsWith("session_token") && value.startsWith("fs_"),
+      )
+    const foloscale = async (path) => {
+      const session = await currentSessionCookie()
+      assert.ok(session, "The app must keep its local session")
+      const response = await fetch(`${first.origin}${path}`, {
+        headers: { Cookie: `${session.name}=${session.value}` },
+      })
+      assert.ok(response.ok, `Local FoloScale request failed: ${path} HTTP ${response.status}`)
+      return response.json()
+    }
     assert.equal((await context.cookies(first.origin)).length, 0)
     assert.equal(
       await getPage().evaluate(() => localStorage.getItem("fixture-official-storage")),
@@ -165,18 +180,16 @@ export async function runAcceptance({
     }
     await login.fill(email)
     await visible("login-password-input").fill(password)
-    const reloaded = getPage().waitForEvent("domcontentloaded", { timeout: 35_000 })
-    void reloaded.catch(() => {})
     await visible("login-submit").click()
-    await reloaded
-    await expect(visible("profile-menu-trigger")).toBeVisible({ timeout: 35_000 })
     await expect
-      .poll(async () =>
-        (await context.cookies(first.origin)).some(
-          (cookie) => cookie.name.endsWith("session_token") && cookie.value.startsWith("fs_"),
-        ),
-      )
+      .poll(async () => !!(await currentSessionCookie()), {
+        timeout: 35_000,
+        message: "The Miniflux login must issue a scoped FoloScale cookie",
+      })
       .toBe(true)
+    assert.equal((await foloscale("/better-auth/get-session")).user.name, email)
+    await expect(login).toBeHidden({ timeout: 35_000 })
+    await expect(visible("profile-menu-trigger")).toBeVisible({ timeout: 35_000 })
 
     console.log("Electron restarted on the custom origin and signed in with a Miniflux user.")
     await navigate("/rsshub")
@@ -188,17 +201,11 @@ export async function runAcceptance({
     await getPage().getByLabel("Base URL", { exact: true }).fill(hub)
     await getPage()
       .getByLabel(/Access Key/)
-      .fill("windows-fixture-key")
+      .fill(fixtureKey)
     await button("Add").click()
-    await getPage()
-      .getByRole("button", { name: "Use as Fallback", exact: true })
-      .filter({ visible: true })
-      .first()
-      .click()
-    await getPage()
-      .getByRole("dialog", { name: "RSSHub Instance" })
-      .getByRole("button", { name: "Use as Fallback", exact: true })
-      .click()
+    await expect(
+      getPage().getByTestId("rsshub-instance-card").getByText("Primary", { exact: true }),
+    ).toBeVisible()
     await navigate("/discover")
 
     const input = visible("discover-form-input")
@@ -217,7 +224,9 @@ export async function runAcceptance({
         await expect(submit).toBeEnabled({ timeout: 30_000 })
         await submit.click()
         await expect(submit).toBeHidden({ timeout: 30_000 })
-        await expect.poll(async () => (await native(first.origin, "feeds")).length).toBe(initialFeedCount + 1)
+        await expect
+          .poll(async () => (await native(first.origin, "feeds")).length)
+          .toBe(initialFeedCount + 1)
         assert.ok(hits.has(fixturePath))
       } catch (error) {
         const feeds = await native(first.origin, "feeds")
@@ -231,6 +240,26 @@ export async function runAcceptance({
       "Electron configured RSSHub and followed 31 RSSHub routes and ordinary RSS in the GUI.",
     )
 
+    await subscribeBilibili({
+      page: getPage(),
+      navigate,
+      visible,
+      expect,
+      observeResponses: false,
+      homepage: `${fixtureURL}/ordinary/creator/946974`,
+      confirmSubscription: async () => {
+        const result = await foloscale("/subscriptions?view=3")
+        const subscription = result.data.find(
+          ({ feeds }) => feeds.url === "rsshub://bilibili/user/video/946974",
+        )
+        assert.ok(subscription, "Windows must store the Bilibili subscription in Videos")
+        assert.equal(subscription.category, "Fixture video category")
+      },
+    })
+    console.log(
+      "Electron resolved the Bilibili homepage and displayed its subscribed cover in Videos.",
+    )
+
     await navigate("/timeline/articles/all/pending")
     const row = () =>
       getPage()
@@ -239,13 +268,16 @@ export async function runAcceptance({
         .first()
     await expect(row()).toBeVisible({ timeout: 55_000 })
     await row().locator("a[href]").first().click()
-    const article = visible("entry-render").getByText("Miniflux fetched this Windows fixture article.", {
-      exact: true,
-    })
+    const article = visible("entry-render").getByText(
+      "Miniflux fetched this Windows fixture article.",
+      {
+        exact: true,
+      },
+    )
     await expect(article).toBeVisible()
     await expect(row()).toHaveAttribute("data-read", "true")
     const feeds = await native(first.origin, "feeds")
-    assert.equal(feeds.length, 32)
+    assert.equal(feeds.length, 33)
     assert.equal(hits.size, 32)
     const feed = feeds.find(({ feed_url }) => feed_url === `${hub}windows/item/31`)
     assert.ok(feed)
@@ -266,10 +298,20 @@ export async function runAcceptance({
     await expect.poll(verify).toEqual({ starred: false, status: "read" })
     await getPage().keyboard.press("s")
     await expect.poll(verify).toEqual({ starred: true, status: "read" })
-    console.log("Electron verified article detail, both read transitions, and the collection in Miniflux.")
+    console.log(
+      "Electron verified article detail, both read transitions, and the collection in Miniflux.",
+    )
+    const verifyPreference = async () => (await foloscale("/settings")).settings.general?.dimRead
+    await getPage().evaluate(() => window.router.showSettings({ tab: "general" }))
+    const fadeRead = getPage().getByRole("switch", { name: "Fade Read Items" })
+    await expect(fadeRead).toHaveAttribute("aria-checked", "false")
+    await fadeRead.click()
+    await expect.poll(verifyPreference).toBe(true)
+    await getPage().keyboard.press("Escape")
     await stop(first.child)
     first = await start(port, "first", fixtureURL)
     assert.deepEqual(await verify(), { starred: true, status: "read" })
+    assert.equal(await verifyPreference(), true)
 
     await getPage().evaluate(async () => {
       localStorage.setItem("fixture-custom-storage", "first")

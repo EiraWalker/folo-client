@@ -25,10 +25,11 @@ import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router"
 import { z } from "zod"
 
+import { isSelfHosted, useLocalCapabilities } from "~/atoms/server-configs"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { useRequireLogin } from "~/hooks/common/useRequireLogin"
 import { followClient } from "~/lib/api-client"
-import { createErrorToaster } from "~/lib/error-parser"
+import { createErrorToaster, getFetchErrorMessage } from "~/lib/error-parser"
 
 import {
   getDiscoverSearchData,
@@ -109,6 +110,7 @@ export function UnifiedDiscoverForm() {
   const [searchParams, setSearchParams] = useSearchParams()
   const keywordFromSearch = searchParams.get("keyword") || ""
   const { t } = useTranslation()
+  const localCapabilities = useLocalCapabilities()
   const { ensureLogin } = useRequireLogin()
   const { present, dismissAll } = useModalStack()
   const isMobile = useMobile()
@@ -144,7 +146,8 @@ export function UnifiedDiscoverForm() {
     trigger("keyword")
   }, [trigger, keywordFromSearch])
 
-  const discoverSearchData = useDiscoverSearchData()?.[atomKey.current] || []
+  const storedResults = useDiscoverSearchData()?.[atomKey.current] || []
+  const discoverSearchData = isSelfHosted && !keywordFromSearch.trim() ? [] : storedResults
 
   const mutation = useMutation({
     mutationFn: async ({ keyword, target }: { keyword: string; target: "feeds" | "lists" }) => {
@@ -155,7 +158,7 @@ export function UnifiedDiscoverForm() {
 
       setDiscoverSearchData((prev) => ({
         ...prev,
-        [atomKey.current]: data,
+        [isSelfHosted ? keyword + target : atomKey.current]: data,
       }))
 
       return data
@@ -223,7 +226,9 @@ export function UnifiedDiscoverForm() {
         produce(currentData, (draft) => {
           const sub = (draft[atomKey.current] || []).find((i) => {
             if (item.feed) {
-              return i.feed?.id === item.feed.id
+              return isSelfHosted && !item.feed.id
+                ? i.feed?.url === item.feed.url
+                : i.feed?.id === item.feed.id
             }
             if (item.list) {
               return i.list?.id === item.list.id
@@ -285,7 +290,7 @@ export function UnifiedDiscoverForm() {
 
     // A web address may be a site rather than a feed, so it goes through discovery,
     // which finds the site's feeds; a feed address still opens its preview directly
-    const target = inputType === "search" ? values.target : "feeds"
+    const target = !isSelfHosted && inputType === "search" ? values.target : "feeds"
     atomKey.current = values.keyword + target
     mutation.mutate(
       { keyword: values.keyword, target },
@@ -307,7 +312,13 @@ export function UnifiedDiscoverForm() {
     )
   }
 
-  const showTargetSelector = detectedType === "search"
+  const showTargetSelector = !isSelfHosted && detectedType === "search"
+  const inputDisabled =
+    isSelfHosted &&
+    (detectedType === "rsshub"
+      ? localCapabilities?.rsshub === false
+      : localCapabilities?.rss === false)
+  const allowImport = !isSelfHosted || localCapabilities?.opml !== false
 
   return (
     <>
@@ -341,13 +352,13 @@ export function UnifiedDiscoverForm() {
                   <FormMessage />
                   <div className="mt-2 flex flex-wrap gap-2 text-xs text-text-tertiary">
                     <span>💡 {t("discover.tips.auto_detect")}</span>
-                    {detectedType === "search" && (
+                    {!isSelfHosted && detectedType === "search" && (
                       <>
                         <span>•</span>
                         <span>{t("discover.tips.search_keyword")}</span>
                       </>
                     )}
-                    {detectedType === "rss" && (
+                    {!isSelfHosted && detectedType === "rss" && (
                       <>
                         <span>•</span>
                         <a
@@ -422,7 +433,7 @@ export function UnifiedDiscoverForm() {
             <div className="center flex flex-col gap-3" data-testid="discover-form-actions">
               <Button
                 data-testid="discover-form-submit"
-                disabled={!form.formState.isValid}
+                disabled={!form.formState.isValid || inputDisabled}
                 type="submit"
                 isLoading={mutation.isPending}
               >
@@ -431,50 +442,56 @@ export function UnifiedDiscoverForm() {
 
               {/* Compact Tools */}
               <div className="mt-5 flex items-center justify-center gap-3 text-xs">
-                <ToolLink
-                  icon="i-mgc-file-upload-cute-re"
-                  label={t("discover.tools.import")}
-                  onClick={() => {
-                    present({
-                      title: t("discover.tools.import"),
-                      content: () => <DiscoverImport />,
-                      modalClassName: "max-w-2xl w-full",
-                    })
-                  }}
-                />
-                <ToolLink
-                  icon="i-mgc-web-cute-re"
-                  label={t("discover.tools.transform")}
-                  onClick={() => {
-                    present({
-                      title: t("discover.tools.transform"),
-                      content: () => <DiscoverTransform />,
-                      modalClassName: "max-w-2xl w-full",
-                    })
-                  }}
-                />
-                <ToolLink
-                  icon="i-mgc-inbox-cute-re"
-                  label={t("discover.tools.inbox")}
-                  onClick={() => {
-                    present({
-                      title: t("words.inbox"),
-                      content: () => <DiscoverInboxList />,
-                      modalClassName: "max-w-2xl w-full",
-                    })
-                  }}
-                />
-                <ToolLink
-                  icon="i-mgc-user-3-cute-re"
-                  label={t("discover.tools.user")}
-                  onClick={() => {
-                    present({
-                      title: t("words.user"),
-                      content: () => <DiscoverUser />,
-                      modalClassName: "max-w-2xl w-full",
-                    })
-                  }}
-                />
+                {allowImport && (
+                  <ToolLink
+                    icon="i-mgc-file-upload-cute-re"
+                    label={t("discover.tools.import")}
+                    onClick={() => {
+                      present({
+                        title: t("discover.tools.import"),
+                        content: () => <DiscoverImport />,
+                        modalClassName: "max-w-2xl w-full",
+                      })
+                    }}
+                  />
+                )}
+                {!isSelfHosted && (
+                  <>
+                    <ToolLink
+                      icon="i-mgc-web-cute-re"
+                      label={t("discover.tools.transform")}
+                      onClick={() => {
+                        present({
+                          title: t("discover.tools.transform"),
+                          content: () => <DiscoverTransform />,
+                          modalClassName: "max-w-2xl w-full",
+                        })
+                      }}
+                    />
+                    <ToolLink
+                      icon="i-mgc-inbox-cute-re"
+                      label={t("discover.tools.inbox")}
+                      onClick={() => {
+                        present({
+                          title: t("words.inbox"),
+                          content: () => <DiscoverInboxList />,
+                          modalClassName: "max-w-2xl w-full",
+                        })
+                      }}
+                    />
+                    <ToolLink
+                      icon="i-mgc-user-3-cute-re"
+                      label={t("discover.tools.user")}
+                      onClick={() => {
+                        present({
+                          title: t("words.user"),
+                          content: () => <DiscoverUser />,
+                          modalClassName: "max-w-2xl w-full",
+                        })
+                      }}
+                    />
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -482,7 +499,13 @@ export function UnifiedDiscoverForm() {
       </Form>
 
       <div className="mt-8 w-full max-w-2xl">
-        {(mutation.isSuccess || !!discoverSearchData?.length) && (
+        {isSelfHosted && keywordFromSearch && mutation.error && (
+          <p role="alert" className="text-sm text-red">
+            {getFetchErrorMessage(mutation.error)}
+          </p>
+        )}
+        {((mutation.isSuccess && (!isSelfHosted || !!keywordFromSearch)) ||
+          !!discoverSearchData?.length) && (
           <div className="mb-4 flex items-center gap-2 text-sm text-text-secondary">
             {/* Named after what the search looked for, which the segment may no longer show */}
             {(mutation.variables?.target ?? target) === "lists"
@@ -507,7 +530,7 @@ export function UnifiedDiscoverForm() {
         <div className="space-y-4 text-sm">
           {discoverSearchData?.map((item) => (
             <DiscoverFeedCard
-              key={item.feed?.id || item.list?.id}
+              key={item.feed?.id || item.list?.id || item.feed?.url}
               item={item}
               onSuccess={handleSuccess}
               onUnSubscribed={handleUnSubscribed}

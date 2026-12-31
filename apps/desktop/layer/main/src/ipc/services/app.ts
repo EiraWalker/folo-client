@@ -3,14 +3,13 @@ import { fileURLToPath } from "node:url"
 
 import { callWindowExpose } from "@follow/shared/bridge"
 import { DEV } from "@follow/shared/constants"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { app, BrowserWindow, clipboard, dialog, session, shell } from "electron"
 import { getIpcContext, IpcMethod, IpcService } from "electron-ipc-decorator"
 import path from "pathe"
 
 import { START_IN_TRAY_ARGS } from "~/constants/app"
 import { isMacOS } from "~/env"
-import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
-
 import { filePathToAppUrl } from "~/helper"
 import { getCacheDir, getCacheSize } from "~/lib/cleaner"
 import { setRendererReady } from "~/lib/deep-link"

@@ -12,6 +12,10 @@ export function transformUriPath(uri: string): string {
     if (part.startsWith(":")) {
       if (part.includes("{") && part.includes("}")) {
         result += `{/*${part.slice(1, part.indexOf("{"))}}`
+      } else if (part.endsWith("+")) {
+        result += `/*${part.slice(1, -1)}`
+      } else if (part.endsWith("*")) {
+        result += `{/*${part.slice(1, -1)}}`
       } else if (part.endsWith("?")) {
         result += `{/:${part.slice(1, -1)}}`
       } else {

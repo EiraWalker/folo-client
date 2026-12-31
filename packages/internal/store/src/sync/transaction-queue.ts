@@ -478,6 +478,18 @@ class TransactionQueue {
     this.pruneAcknowledged()
   }
 
+  /** Rebase after a server reset. Pending writes can still be sent. */
+  rebaseSyncCursor(lastSyncId: number) {
+    this.unreadSnapshotThrough = 0
+    if (lastSyncId >= this.syncedThrough) return
+
+    // A restored server can reuse IDs. Acknowledgements from the old log must
+    // not overlay its replacement snapshot or settle new requests by ID.
+    this.syncedThrough = 0
+    this.acknowledged = this.acknowledged.filter((item) => item.syncId === undefined)
+    this.touch()
+  }
+
   /** The server has errors for other requests as well, so they say nothing about a transaction. */
   async forgetServerErrors() {
     if (this.queued.length === 0) return

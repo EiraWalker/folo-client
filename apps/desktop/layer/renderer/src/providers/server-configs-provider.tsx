@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 
-import { setMASStoreVersion, setServerConfigs } from "~/atoms/server-configs"
+import { isSelfHosted, setMASStoreVersion, setServerConfigs } from "~/atoms/server-configs"
 import { syncServerShortcuts } from "~/atoms/settings/ai"
 import { useMASStoreVersionQuery } from "~/queries/ota-versions"
 import { useServerConfigsQuery } from "~/queries/server-configs"
@@ -12,7 +12,7 @@ export const ServerConfigsProvider = () => {
   useEffect(() => {
     if (!serverConfigs) return
     setServerConfigs(serverConfigs)
-    syncServerShortcuts(serverConfigs.AI_SHORTCUTS)
+    if (!isSelfHosted) syncServerShortcuts(serverConfigs.AI_SHORTCUTS)
   }, [serverConfigs])
 
   useEffect(() => {

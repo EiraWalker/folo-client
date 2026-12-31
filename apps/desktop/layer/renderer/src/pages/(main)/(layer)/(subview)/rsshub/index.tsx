@@ -4,13 +4,18 @@ import { RSSHubLogo } from "@follow/components/ui/platform-icon/icons.js"
 import { whoami } from "@follow/store/user/getters"
 import { cn } from "@follow/utils/utils"
 import type { RSSHubListItem } from "@follow-app/client-sdk"
+import { useMutation } from "@tanstack/react-query"
 import { memo, useCallback, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
+import { isSelfHosted, useLocalCapabilities } from "~/atoms/server-configs"
 import { ErrorTooltip } from "~/components/common/ErrorTooltip"
 import { HeaderActionButton, HeaderActionGroup } from "~/components/ui/button/HeaderActionButton"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { useAuthQuery } from "~/hooks/common"
+import { useRequireLogin } from "~/hooks/common/useRequireLogin"
+import { followClient } from "~/lib/api-client"
+import { getFetchErrorMessage } from "~/lib/error-parser"
 import { useSetSubViewRightView, useSubViewTitle } from "~/modules/app-layout/subview/hooks"
 import { useTOTPModalWrapper } from "~/modules/profile/hooks"
 import { AddModalContent } from "~/modules/rsshub/add-modal-content"
@@ -18,21 +23,27 @@ import { ConfirmDeleteModalContent } from "~/modules/rsshub/delete-modal-content
 import { SetModalContent } from "~/modules/rsshub/set-modal-content"
 import { UserAvatar } from "~/modules/user/UserAvatar"
 import { Queries } from "~/queries"
+import type { LocalRSSHubInstance } from "~/queries/rsshub"
 import { useSetRSSHubMutation } from "~/queries/rsshub"
 
 export function Component() {
   const { t } = useTranslation("settings")
   const { present } = useModalStack()
 
+  const { ensureLogin } = useRequireLogin()
+  const capabilities = useLocalCapabilities()
+  const enabled = !isSelfHosted || capabilities?.rsshubInstances !== false
   useSubViewTitle("words.rsshub")
   const setRightView = useSetSubViewRightView()
   const handleAddInstance = useCallback(() => {
+    if (isSelfHosted && (!enabled || !ensureLogin())) return
     present({
       title: t("rsshub.add_new_instance"),
       content: ({ dismiss }) => <AddModalContent dismiss={dismiss} />,
     })
-  }, [present, t])
+  }, [enabled, ensureLogin, present, t])
   useEffect(() => {
+    if (!enabled) return
     setRightView(
       <HeaderActionGroup>
         <HeaderActionButton variant="accent" icon="i-mingcute-add-line" onClick={handleAddInstance}>
@@ -43,8 +54,8 @@ export function Component() {
     return () => {
       setRightView(null)
     }
-  }, [setRightView, handleAddInstance, t])
-  const list = useAuthQuery(Queries.rsshub.list(), { meta: { persist: true } })
+  }, [enabled, setRightView, handleAddInstance, t])
+  const list = useAuthQuery(Queries.rsshub.list(), { enabled, meta: { persist: !isSelfHosted } })
 
   return (
     <div className="flex size-full flex-col px-6 py-8">
@@ -55,32 +66,44 @@ export function Component() {
         </div>
         <h1 className="mb-4 text-3xl font-bold text-text">{t("words.rsshub", { ns: "common" })}</h1>
         <p className="mx-auto max-w-2xl text-sm leading-relaxed text-text-secondary">
-          {t("rsshub.description")}
+          {t(isSelfHosted ? "rsshub.local.description" : "rsshub.description")}
         </p>
       </div>
 
       <div className="mx-auto w-full max-w-6xl">
         {/* Add Instance Section */}
-        <div className="mb-8 flex justify-center">
-          <Button onClick={handleAddInstance}>
-            <i className="i-mgc-add-cute-re mr-2 size-4" />
-            <span>{t("rsshub.add_new_instance")}</span>
-          </Button>
-        </div>
+        {enabled && (
+          <div className="mb-8 flex justify-center">
+            <Button onClick={handleAddInstance}>
+              <i className="i-mgc-add-cute-re mr-2 size-4" />
+              <span>{t("rsshub.add_new_instance")}</span>
+            </Button>
+          </div>
+        )}
 
         {/* Instances Section */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold text-text">{t("rsshub.public_instances")}</h2>
+            <h2 className="text-xl font-semibold text-text">
+              {t(isSelfHosted ? "rsshub.local.manage" : "rsshub.public_instances")}
+            </h2>
           </div>
-          <List data={list?.data} />
+          {!enabled ? (
+            <p role="status">{t("rsshub.local.unavailable")}</p>
+          ) : isSelfHosted && list.error ? (
+            <p role="alert">{getFetchErrorMessage(list.error)}</p>
+          ) : isSelfHosted && !list.isLoading && !list.data?.length ? (
+            <p>{t("rsshub.local.empty")}</p>
+          ) : (
+            <List data={list.data} />
+          )}
         </div>
       </div>
     </div>
   )
 }
 
-type InstanceItem = RSSHubListItem | { id: string; isOfficial: true }
+type InstanceItem = LocalRSSHubInstance | { id: string; isOfficial: true }
 
 const InstanceCard = memo(({ item }: { item: InstanceItem }) => {
   const { t } = useTranslation("settings")
@@ -91,17 +114,31 @@ const InstanceCard = memo(({ item }: { item: InstanceItem }) => {
   const { present } = useModalStack()
 
   const isOfficial = "isOfficial" in item && item.isOfficial
-  const instance = isOfficial ? ({} as Partial<RSSHubListItem>) : (item as RSSHubListItem)
+  const instance = isOfficial ? ({} as Partial<LocalRSSHubInstance>) : (item as LocalRSSHubInstance)
 
   const chosenInstanceId = status?.data?.usage?.rsshubId
   // The built-in instance always fetches first; the instance the user chose is a fallback for
   // feeds it cannot fetch, so it does not replace the built-in one
-  const isInUse = isOfficial
-  const isFallback = !isOfficial && chosenInstanceId === instance.id
-  const isOwner = !isOfficial && instance.ownerUserId === me?.id
+  const fallbackIds = status.data?.fallbackIds ?? []
+  const fallbackIndex = instance.id ? fallbackIds.indexOf(instance.id) : -1
+  const isInUse = isSelfHosted ? !!instance.id && chosenInstanceId === instance.id : isOfficial
+  const isFallback = isSelfHosted
+    ? fallbackIndex >= 0
+    : !isOfficial && chosenInstanceId === instance.id
+  const isOwner = !isOfficial && !instance.managed && instance.ownerUserId === me?.id
+  const moveFallback = (offset: -1 | 1) => {
+    const neighbor = fallbackIndex + offset
+    if (!chosenInstanceId || fallbackIndex < 0 || neighbor < 0 || neighbor >= fallbackIds.length)
+      return
+    const order = [...fallbackIds]
+    ;[order[fallbackIndex], order[neighbor]] = [order[neighbor]!, order[fallbackIndex]!]
+    setRSSHubMutation.mutate({ id: chosenInstanceId, fallbackIds: order })
+  }
   const hasError = !isOfficial && !!instance.errorMessage
 
-  const headerIcon = isOfficial ? (
+  const headerIcon = isSelfHosted ? (
+    <RSSHubLogo className="size-8 shrink-0" />
+  ) : isOfficial ? (
     <Logo className="size-8" />
   ) : (
     <UserAvatar
@@ -111,8 +148,18 @@ const InstanceCard = memo(({ item }: { item: InstanceItem }) => {
     />
   )
 
-  const title = isOfficial ? t("rsshub.official.title") : ""
-  const description = isOfficial ? t("rsshub.official.description") : instance.description
+  const title = isSelfHosted
+    ? instance.managed
+      ? t("rsshub.local.server_with_url", { url: instance.baseUrl })
+      : instance.baseUrl
+    : isOfficial
+      ? t("rsshub.official.title")
+      : ""
+  const description = isSelfHosted
+    ? t(instance.hasAccessKey ? "rsshub.local.has_key" : "rsshub.local.no_key")
+    : isOfficial
+      ? t("rsshub.official.description")
+      : instance.description
 
   const usersStat = isOfficial ? "*" : instance.userCount || 0
   const limitStat = isOfficial
@@ -132,12 +179,14 @@ const InstanceCard = memo(({ item }: { item: InstanceItem }) => {
       )}
       {isInUse && (
         <span className="rounded bg-green/10 px-1.5 py-0.5 text-xs text-green">
-          {t("rsshub.table.inuse")}
+          {t(isSelfHosted ? "rsshub.local.primary" : "rsshub.table.inuse")}
         </span>
       )}
       {isFallback && (
         <span className="rounded bg-blue/10 px-1.5 py-0.5 text-xs text-blue">
-          {t("rsshub.table.fallback")}
+          {isSelfHosted
+            ? t("rsshub.local.fallback_position", { position: fallbackIndex + 1 })
+            : t("rsshub.table.fallback")}
         </span>
       )}
       {isOwner && (
@@ -167,12 +216,14 @@ const InstanceCard = memo(({ item }: { item: InstanceItem }) => {
       : 0
 
   return (
-    <div className={containerClassName}>
+    <div className={containerClassName} data-testid="rsshub-instance-card">
       <div className="mb-3 flex items-start justify-between">
         <div className="flex items-center gap-2">
           {headerIcon}
           <div>
-            <h3 className="text-sm font-semibold text-text">{title}</h3>
+            <h3 className={cn("text-sm font-semibold text-text", isSelfHosted && "break-all")}>
+              {title}
+            </h3>
             <div className="flex items-center gap-1">{tags}</div>
           </div>
         </div>
@@ -180,20 +231,22 @@ const InstanceCard = memo(({ item }: { item: InstanceItem }) => {
 
       <p className="mb-3 line-clamp-1 text-xs text-text-secondary">{description}</p>
 
-      <div className="flex items-center justify-between text-xs">
-        <div className="flex gap-4">
-          <div>
-            <span className="text-text-secondary">{t("rsshub.table.users_label")}</span>{" "}
-            <span className="text-text">{String(usersStat)}</span>
-          </div>
-          <div>
-            <span className="text-text-secondary">{t("rsshub.table.limit_label")}</span>{" "}
-            <span className="text-text">{String(limitStat)}</span>
+      {!isSelfHosted && (
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex gap-4">
+            <div>
+              <span className="text-text-secondary">{t("rsshub.table.users_label")}</span>{" "}
+              <span className="text-text">{String(usersStat)}</span>
+            </div>
+            <div>
+              <span className="text-text-secondary">{t("rsshub.table.limit_label")}</span>{" "}
+              <span className="text-text">{String(limitStat)}</span>
+            </div>
           </div>
         </div>
-      </div>
-      <div className="mt-3 flex items-center justify-between">
-        <div className="flex gap-1">
+      )}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1">
           {!isOfficial && isOwner && (
             <>
               <Button
@@ -229,7 +282,48 @@ const InstanceCard = memo(({ item }: { item: InstanceItem }) => {
           )}
         </div>
         <div className="flex items-center">
-          {isOfficial ? (
+          {isSelfHosted && instance.id ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {!isInUse && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-testid="rsshub-set-default"
+                  disabled={!chosenInstanceId || setRSSHubMutation.isPending}
+                  onClick={() => setRSSHubMutation.mutate({ id: instance.id! })}
+                >
+                  {t("rsshub.local.set_default")}
+                </Button>
+              )}
+              {isFallback && fallbackIds.length > 1 && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={t("rsshub.local.move_up")}
+                    title={t("rsshub.local.move_up")}
+                    disabled={fallbackIndex === 0 || setRSSHubMutation.isPending}
+                    onClick={() => moveFallback(-1)}
+                  >
+                    ↑
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={t("rsshub.local.move_down")}
+                    title={t("rsshub.local.move_down")}
+                    disabled={
+                      fallbackIndex === fallbackIds.length - 1 || setRSSHubMutation.isPending
+                    }
+                    onClick={() => moveFallback(1)}
+                  >
+                    ↓
+                  </Button>
+                </>
+              )}
+              <InstanceCheck id={instance.id} />
+            </div>
+          ) : isOfficial ? (
             <div>
               {chosenInstanceId ? (
                 // Stops using the chosen instance as a fallback
@@ -251,49 +345,51 @@ const InstanceCard = memo(({ item }: { item: InstanceItem }) => {
   )
 })
 
-function List({ data }: { data?: RSSHubListItem[] }) {
+function List({ data }: { data?: LocalRSSHubInstance[] }) {
   const status = useAuthQuery(Queries.rsshub.status())
 
-  const sortedData: InstanceItem[] = [
-    // Official instance first
-    {
-      id: "official",
-      isOfficial: true,
-    },
-    // Then user instances
-    ...(data?.sort((a, b) => {
-      // in use first
-      if (status?.data?.usage?.rsshubId === a.id) {
-        return -1
-      }
-      if (status?.data?.usage?.rsshubId === b.id) {
-        return 1
-      }
+  const sortedData: InstanceItem[] = isSelfHosted
+    ? (data ?? [])
+    : [
+        // Official instance first
+        {
+          id: "official",
+          isOfficial: true,
+        },
+        // Then user instances
+        ...(data?.toSorted((a, b) => {
+          // in use first
+          if (status?.data?.usage?.rsshubId === a.id) {
+            return -1
+          }
+          if (status?.data?.usage?.rsshubId === b.id) {
+            return 1
+          }
 
-      if (a.errorMessage && !b.errorMessage) {
-        return 1
-      }
-      if (!a.errorMessage && b.errorMessage) {
-        return -1
-      }
+          if (a.errorMessage && !b.errorMessage) {
+            return 1
+          }
+          if (!a.errorMessage && b.errorMessage) {
+            return -1
+          }
 
-      const loadA = Math.min((a.userCount ?? 0) / (a.userLimit ?? Infinity), 1)
-      const loadB = Math.min((b.userCount ?? 0) / (b.userLimit ?? Infinity), 1)
+          const loadA = Math.min((a.userCount ?? 0) / (a.userLimit ?? Infinity), 1)
+          const loadB = Math.min((b.userCount ?? 0) / (b.userLimit ?? Infinity), 1)
 
-      // full load last
-      if (loadA === 1 && loadB === 1) {
-        return 0
-      }
-      if (loadA === 1) {
-        return 1
-      }
-      if (loadB === 1) {
-        return -1
-      }
+          // full load last
+          if (loadA === 1 && loadB === 1) {
+            return 0
+          }
+          if (loadA === 1) {
+            return 1
+          }
+          if (loadB === 1) {
+            return -1
+          }
 
-      return loadA - loadB
-    }) || []),
-  ]
+          return loadA - loadB
+        }) || []),
+      ]
 
   return (
     <div className="grid gap-3 sm:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
@@ -337,5 +433,39 @@ function SelectInstanceButton({ instance }: { instance: RSSHubListItem }) {
         )}
       </Button>
     </ErrorTooltip>
+  )
+}
+
+function InstanceCheck({ id }: { id: string }) {
+  const { t } = useTranslation("settings")
+  const check = useMutation({
+    mutationFn: () =>
+      followClient.request<{ data: { reachable: boolean } }>("/rsshub/check", {
+        query: { id },
+      }),
+  })
+
+  return (
+    <div className="flex items-center gap-2">
+      <Button
+        data-testid="rsshub-test-instance"
+        variant="outline"
+        size="sm"
+        isLoading={check.isPending}
+        onClick={() => check.mutate()}
+      >
+        {t("foloscale.check")}
+      </Button>
+      {check.data?.data.reachable && (
+        <span role="status" className="text-sm text-green">
+          {t("rsshub.local.reachable")}
+        </span>
+      )}
+      {check.error && (
+        <span role="alert" className="text-sm text-red">
+          {getFetchErrorMessage(check.error)}
+        </span>
+      )}
+    </div>
   )
 }
