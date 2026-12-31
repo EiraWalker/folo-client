@@ -30,14 +30,27 @@ import { queryClient } from "~/lib/query-client"
 
 import { settingSyncQueue } from "./sync-queue"
 
-const { settingsGetMock, settingsPrefetchMock, settingsUpdateMock, whoamiMock } = vi.hoisted(
-  () => ({
+const { serverMode, settingsGetMock, settingsPrefetchMock, settingsUpdateMock, whoamiMock } =
+  vi.hoisted(() => ({
+    serverMode: { local: false },
     settingsGetMock: vi.fn(),
     settingsPrefetchMock: vi.fn(),
     settingsUpdateMock: vi.fn(),
     whoamiMock: vi.fn(),
-  }),
-)
+  }))
+
+vi.mock("@follow/shared/env.desktop", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@follow/shared/env.desktop")>()
+  return {
+    ...original,
+    env: {
+      ...original.env,
+      get VITE_FOLOSCALE() {
+        return serverMode.local ? "true" : "false"
+      },
+    },
+  }
+})
 
 vi.mock("@follow/store/user/getters", () => ({
   whoami: whoamiMock,
@@ -161,6 +174,7 @@ describe("desktop spotlight setting sync", () => {
   })
 
   afterEach(() => {
+    serverMode.local = false
     vi.useRealTimers()
     vi.clearAllMocks()
     settingSyncQueue.teardown()
@@ -282,6 +296,30 @@ describe("desktop spotlight setting sync", () => {
       updated: Date.parse("2030-04-14T12:00:00.000Z"),
     })
     expect(settingsPrefetchMock).not.toHaveBeenCalled()
+  })
+
+  test("self-hosted settings follow server order and skip the AI tab", async () => {
+    serverMode.local = true
+    setGeneralSetting("dimRead", true)
+
+    await settingSyncQueue.applyRemoteChange(
+      settingAction("general", {
+        payload: { dimRead: false },
+        updatedAt: "2024-06-01T00:00:00.000Z",
+      }),
+    )
+    await settingSyncQueue.applyRemoteChange(
+      settingAction("general", {
+        payload: { dimRead: true },
+        updatedAt: "2024-05-01T00:00:00.000Z",
+      }),
+    )
+    expect(getGeneralSettings().dimRead).toBe(false)
+
+    await settingSyncQueue.enqueue("ai", { personalizePrompt: "device-only" })
+    await settingSyncQueue.replaceRemote("ai")
+    expect(settingSyncQueue.queue).toEqual([])
+    expect(settingsUpdateMock).not.toHaveBeenCalled()
   })
 
   test("syncLocal hydrates spotlight rules from remote appearance settings", async () => {

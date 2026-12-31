@@ -84,8 +84,10 @@ vi.mock("@follow/store/user/hooks", () => ({
 }))
 
 vi.mock("~/atoms/server-configs", () => ({
+  isSelfHosted: false,
   useIsInMASReview: () => false,
-  useServerConfigs: () => ({ PAYMENT_ENABLED: false }),
+  useIsPaymentEnabled: () => false,
+  useLocalCapabilities: () => undefined,
 }))
 
 vi.mock("~/hooks/biz/useFeature", () => ({

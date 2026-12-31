@@ -1,10 +1,16 @@
 import { repository } from "@pkg"
 import { useTranslation } from "react-i18next"
+import { Navigate } from "react-router"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { ActionSetting } from "~/modules/action/action-setting"
 import { useSubViewTitle } from "~/modules/app-layout/subview/hooks"
 
 export function Component() {
+  return isSelfHosted ? <Navigate to="/" replace /> : <OfficialActions />
+}
+
+function OfficialActions() {
   const { t } = useTranslation("common")
 
   useSubViewTitle("words.actions")

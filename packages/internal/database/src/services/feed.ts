@@ -7,6 +7,7 @@ import type { Resetable } from "./internal/base"
 import { conflictUpdateAllExcept } from "./internal/utils"
 
 export const FEED_EXTRA_DATA_KEYS = [
+  "rsshubInstanceId",
   "subscriptionCount",
   "updatesPerWeek",
   "latestEntryPublishedAt",
@@ -25,6 +26,8 @@ class FeedServiceStatic implements Resetable {
         target: [feedsTable.id],
         set: {
           ...conflictUpdateAllExcept(feedsTable, ["id", ...FEED_EXTRA_DATA_KEYS]),
+          // Partial feed data can omit the saved binding while carrying newer metadata.
+          rsshubInstanceId: sql`coalesce(excluded.rsshub_instance_id, ${feedsTable.rsshubInstanceId})`,
           // Keep stored analytics when the incoming feed has none, take fresh ones otherwise
           subscriptionCount: sql`coalesce(excluded.subscription_count, ${feedsTable.subscriptionCount})`,
           updatesPerWeek: sql`coalesce(excluded.updates_per_week, ${feedsTable.updatesPerWeek})`,

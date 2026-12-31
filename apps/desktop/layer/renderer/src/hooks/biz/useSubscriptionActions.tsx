@@ -49,6 +49,8 @@ export const useDeleteSubscription = ({ onSuccess }: { onSuccess?: () => void } 
             // The custom title, or none so the feed keeps following its own title
             title: subscription.title,
             hideFromTimeline: subscription.hideFromTimeline,
+            ...(feed.type === "feed" &&
+              feed.rsshubInstanceId && { instanceId: feed.rsshubInstanceId }),
           })
 
           toast.dismiss(toastId)

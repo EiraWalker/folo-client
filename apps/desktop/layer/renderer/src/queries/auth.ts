@@ -1,4 +1,5 @@
 import { IN_ELECTRON } from "@follow/shared/constants"
+import { env } from "@follow/shared/env.desktop"
 import { useWhoami, whoamiQueryKey } from "@follow/store/user/hooks"
 import { userSyncService } from "@follow/store/user/store"
 import { tracker } from "@follow/tracker"
@@ -43,7 +44,7 @@ const isElectronRuntime = () => {
 }
 
 const refreshAuthSessionCookie = async () => {
-  if (isElectronRuntime() && !getAuthSessionToken()) {
+  if (env.VITE_FOLOSCALE === "true" || (isElectronRuntime() && !getAuthSessionToken())) {
     return
   }
 
@@ -105,11 +106,15 @@ export const useSession = (options?: { enabled?: boolean }) => {
     },
     enabled: options?.enabled ?? true,
     refetchOnMount: true,
+    ...(env.VITE_FOLOSCALE === "true" && {
+      refetchOnWindowFocus: true,
+      refetchInterval: 60_000,
+    }),
     // Start-up fetches the session through the same query, and several components mount this
     // hook right after. A short window lets them share that result; a login reloads the page.
     staleTime: 60_000,
     meta: {
-      persist: true,
+      persist: env.VITE_FOLOSCALE !== "true",
     },
   })
   const { error } = rest
@@ -118,7 +123,9 @@ export const useSession = (options?: { enabled?: boolean }) => {
     ? !!getAuthSessionToken()
     : hasBetterAuthSessionCookie()
   const session =
-    (data === undefined || (data === null && hasLocalAuthCredential)) && whoami
+    env.VITE_FOLOSCALE !== "true" &&
+    (data === undefined || (data === null && hasLocalAuthCredential)) &&
+    whoami
       ? ({ user: whoami } as NonNullable<typeof data>)
       : data
 

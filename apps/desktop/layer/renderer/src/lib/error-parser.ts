@@ -1,3 +1,4 @@
+import { env } from "@follow/shared/env.desktop"
 import type { AuthClientError } from "@follow/utils/auth-error"
 import { describeAuthError } from "@follow/utils/auth-error"
 import { getUpgradeRequirement } from "@follow/utils/upgrade"
@@ -48,6 +49,7 @@ export const getAuthErrorMessage = (error: AuthClientError | null | undefined) =
 
 // i18next answers a missing key with the key without its namespace, such as "1000"
 const translateErrorCode = (code: unknown, fallback: string) => {
+  if (env.VITE_FOLOSCALE === "true") return fallback
   if (code == null) return fallback
   const translated: unknown = t(`errors:${code}` as never)
   return typeof translated === "string" && translated && translated !== `${code}`
@@ -196,7 +198,11 @@ export const toastFetchError = (
     code === ExceptionCodeMap.UnprocessableContent && serverMessage !== message ? serverMessage : ""
 
   // The plan refused the request: say which limit and offer the plan that lifts it
-  if (status === 402 && presentUpgradeRequired(getUpgradeRequirement(error))) {
+  if (
+    env.VITE_FOLOSCALE !== "true" &&
+    status === 402 &&
+    presentUpgradeRequired(getUpgradeRequirement(error))
+  ) {
     return
   }
 

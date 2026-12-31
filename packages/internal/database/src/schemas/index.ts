@@ -15,6 +15,7 @@ export const feedsTable = sqliteTable("feeds", {
   errorAt: text("error_at"),
   siteUrl: text("site_url"),
   ownerUserId: text("owner_user_id"),
+  rsshubInstanceId: text("rsshub_instance_id"),
   errorMessage: text("error_message"),
   subscriptionCount: integer("subscription_count"),
   updatesPerWeek: integer("updates_per_week"),

@@ -188,19 +188,22 @@ class FeedActions implements Hydratable, Resetable {
 type FeedQueryParams = {
   id?: string
   url?: string
+  instanceId?: string
 }
 
 class FeedSyncServices {
-  async fetchFeedById({ id, url }: FeedQueryParams) {
+  async fetchFeedById({ id, url, instanceId }: FeedQueryParams) {
     const isFeedId = isBizId(id)
     if (!url && !isFeedId) {
       return null
     }
 
-    const res = await api().feeds.get({
+    const query: FeedQueryParams = {
       id,
       url,
-    })
+      instanceId,
+    }
+    const res = await api().feeds.get(query)
 
     const nonce = Math.random().toString(36).slice(2, 15)
 

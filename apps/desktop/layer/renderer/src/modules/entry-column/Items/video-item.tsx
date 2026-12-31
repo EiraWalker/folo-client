@@ -8,24 +8,26 @@ import { useHover } from "@use-gesture/react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useGeneralSettingKey } from "~/atoms/settings/general"
 import { RelativeTime } from "~/components/ui/datetime"
 import { Media } from "~/components/ui/media/Media"
 import { useRouteParamsSelector } from "~/hooks/biz/useRouteParams"
+import { getFoloVideoEmbed } from "~/lib/foloscale-media"
 import { FeedIcon } from "~/modules/feed/feed-icon"
 import { FeedTitle } from "~/modules/feed/feed-title"
 
 import { GridItem } from "../templates/grid-item-template"
 import type { EntryItemStatelessProps, UniversalItemProps } from "../types"
 
-const ViewTag = IN_ELECTRON ? "webview" : "iframe"
+const ViewTag = IN_ELECTRON && !isSelfHosted ? "webview" : "iframe"
 
 export function VideoItem({ entryId, translation }: UniversalItemProps) {
   const { t } = useTranslation()
   // Return store references or primitives only: the store compares selector
   // results shallowly, so a fresh `[]` would re-render on every entry write.
   const entry = useEntry(entryId, (state) => {
-    const { id, url, attachments, media } = state
+    const { id, url, title, attachments, media } = state
 
     const { duration_in_seconds } =
       attachments?.find((attachment) => attachment.duration_in_seconds) ?? {}
@@ -36,30 +38,23 @@ export function VideoItem({ entryId, translation }: UniversalItemProps) {
 
     const firstMedia = media?.[0]
 
-    return { attachments, duration, firstMedia, id, url, media }
+    return { attachments, duration, firstMedia, id, url, title, media }
   })
 
   const isActive = useRouteParamsSelector(({ entryId }) => entryId === entry?.id)
   const autoPlayVideo = useGeneralSettingKey("autoPlayVideo")
 
-  const [miniIframeSrc] = useMemo(
-    () => [
-      transformVideoUrl({
-        url: entry?.url ?? "",
-        mini: true,
-        isIframe: !IN_ELECTRON,
-        attachments: entry?.attachments,
-        autoPlay: autoPlayVideo,
-      }),
-      transformVideoUrl({
-        url: entry?.url ?? "",
-        isIframe: !IN_ELECTRON,
-        attachments: entry?.attachments,
-        autoPlay: autoPlayVideo,
-      }),
-    ],
-    [autoPlayVideo, entry?.attachments, entry?.url],
-  )
+  const miniIframeSrc = useMemo(() => {
+    const options = {
+      url: entry?.url ?? "",
+      mini: true,
+      attachments: entry?.attachments,
+      autoPlay: autoPlayVideo,
+    }
+    return isSelfHosted
+      ? getFoloVideoEmbed(options)
+      : transformVideoUrl({ ...options, isIframe: !IN_ELECTRON })
+  }, [autoPlayVideo, entry?.attachments, entry?.url])
 
   const ref = useRef<HTMLDivElement>(null)
   const [hovered, setHovered] = useState(false)
@@ -93,7 +88,10 @@ export function VideoItem({ entryId, translation }: UniversalItemProps) {
           {miniIframeSrc && showPreview ? (
             <ViewTag
               src={miniIframeSrc}
+              title={entry.title || t("player.play")}
               referrerPolicy="strict-origin-when-cross-origin"
+              sandbox={isSelfHosted ? "allow-scripts allow-same-origin" : undefined}
+              allow={isSelfHosted ? "autoplay" : undefined}
               className={cn(
                 "pointer-events-none aspect-video w-full shrink-0 rounded-md bg-black object-cover",
                 isActive && "rounded-b-none",

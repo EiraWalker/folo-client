@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { AudioPlayer } from "~/atoms/player"
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useGeneralSettingKey } from "~/atoms/settings/general"
 import { useSpotlightSettingKey } from "~/atoms/settings/spotlight"
 import { m } from "~/components/common/Motion"
@@ -20,6 +21,7 @@ import { FixedModalCloseButton } from "~/components/ui/modal/components/close"
 import { PlainModal } from "~/components/ui/modal/stacked/custom-modal"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { useRenderStyle } from "~/hooks/biz/useRenderStyle"
+import { getFoloVideoEmbed, parseMediaURL } from "~/lib/foloscale-media"
 import { getDefaultLanguage } from "~/lib/language"
 
 const ViewTag = IN_ELECTRON ? "webview" : "iframe"
@@ -35,7 +37,102 @@ interface VideoPlayerProps {
   }
 }
 
-export const VideoPlayer: React.FC<VideoPlayerProps> = ({
+export const VideoPlayer: React.FC<VideoPlayerProps> = (props) =>
+  isSelfHosted ? (
+    <FoloVideoPlayer key={props.entryId} {...props} />
+  ) : (
+    <HostedVideoPlayer {...props} />
+  )
+
+const FoloVideoPlayer: React.FC<VideoPlayerProps> = ({ entryId, className }) => {
+  const { t } = useTranslation()
+  const entry = useEntry(entryId, (state) => ({
+    attachments: state.attachments,
+    cover: state.media?.find((media) => media.type === "photo")?.url,
+    title: state.title,
+    url: state.url,
+  }))
+  const [play, setPlay] = useState(false)
+  const direct = entry?.attachments?.filter(
+    (attachment) => attachment.mime_type?.startsWith("video/") && parseMediaURL(attachment.url),
+  )
+  const embed = getFoloVideoEmbed({
+    url: entry?.url,
+    attachments: entry?.attachments,
+    autoPlay: true,
+  })
+  const original = parseMediaURL(entry?.url)
+
+  return (
+    <div className={className}>
+      {direct?.length ? (
+        <video
+          aria-label={entry?.title || t("player.play")}
+          className="aspect-video w-full rounded-md bg-black"
+          controls
+          playsInline
+          poster={entry?.cover}
+          preload="metadata"
+        >
+          {direct.map(({ url, mime_type: type }) => (
+            <source key={url} src={url} type={type === "video/*" ? undefined : type} />
+          ))}
+        </video>
+      ) : embed && play ? (
+        <iframe
+          src={embed}
+          title={entry?.title || t("player.play")}
+          className="aspect-video w-full rounded-md bg-black"
+          sandbox="allow-scripts allow-same-origin"
+          allow="autoplay; fullscreen; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
+      ) : (
+        <div className="relative aspect-video w-full overflow-hidden rounded-md bg-material-medium">
+          {entry?.cover && (
+            <Media
+              src={entry.cover}
+              type="photo"
+              className="aspect-video w-full rounded-md object-cover"
+              showFallback
+              fitContainer
+            />
+          )}
+          {embed ? (
+            <button
+              aria-label={t("player.play")}
+              className="center absolute left-1/2 top-1/2 size-12 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/70 text-white"
+              type="button"
+              onClick={() => setPlay(true)}
+            >
+              <i className="i-mgc-play-cute-fi size-6" />
+            </button>
+          ) : (
+            !entry?.cover && (
+              <div className="center size-full text-sm text-text-secondary">
+                {t("entry_content.no_video")}
+              </div>
+            )
+          )}
+        </div>
+      )}
+      {original && (
+        <a
+          className="mt-2 inline-flex items-center gap-1 text-sm text-text-secondary underline"
+          href={original.href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t("entry_actions.open_in_browser", { which: t("words.newTab") })}
+          <i className="i-mgc-external-link-cute-re" />
+        </a>
+      )}
+    </div>
+  )
+}
+
+const HostedVideoPlayer: React.FC<VideoPlayerProps> = ({
   entryId,
   className,
   showDuration = true,

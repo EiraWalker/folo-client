@@ -50,10 +50,12 @@ export type MediaModel = {
 }
 
 export type AttachmentsModel = {
+  id?: string
   url: string
   duration_in_seconds?: number | string
   mime_type?: string
   size_in_bytes?: number
+  media_progression?: number
   title?: string
 }
 

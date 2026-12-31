@@ -29,7 +29,7 @@ import { beginOfficialBrowserLogin } from "../../lib/foloscale-browser-login"
 import { deleteNotificationsToken, updateNotificationsToken } from "../../lib/user"
 import { logger } from "../../logger"
 
-const foloScaleToken = /^fs_[a-zA-Z0-9_-]{43}$/
+const foloScaleToken = /^fs_[\w-]{43}$/
 const redirectPolicy = () => (getFoloScaleDesktop() ? "error" : "follow") as RequestRedirect
 
 export class AuthService extends IpcService {
@@ -168,7 +168,7 @@ export class AuthService extends IpcService {
       await this.applySessionToken(persistedSessionToken)
     }
 
-    if (sessionToken) {
+    if (sessionToken && !getFoloScaleDesktop()?.custom) {
       data.sessionToken = sessionToken
     }
 
@@ -208,15 +208,7 @@ export class AuthService extends IpcService {
     headers.delete("host")
     if (getFoloScaleDesktop()?.custom) {
       headers.delete("authorization")
-      const cookie = headers.get("cookie")
-      if (
-        cookie &&
-        !/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=fs_[a-zA-Z0-9_-]{43}(?:;|$)/.test(
-          cookie,
-        )
-      ) {
-        headers.delete("cookie")
-      }
+      headers.delete("cookie")
     }
     for (const [key, value] of Object.entries(this.getAuthRequestHeaders())) {
       headers.set(key, value)
@@ -244,7 +236,7 @@ export class AuthService extends IpcService {
 
     return {
       body: await response.text(),
-      headers: Array.from(response.headers.entries()),
+      headers: Array.from(response.headers.entries()).filter(([name]) => name !== "set-cookie"),
       status: response.status,
       statusText: response.statusText,
     }
@@ -252,6 +244,7 @@ export class AuthService extends IpcService {
 
   @IpcMethod()
   async sessionChanged(preferredToken?: string): Promise<void> {
+    if (getFoloScaleDesktop()?.custom) return
     await updateNotificationsToken()
 
     // Sync the current desktop session to the npm CLI login, once the user connected the CLI.
@@ -266,6 +259,7 @@ export class AuthService extends IpcService {
 
   @IpcMethod()
   async signOut(): Promise<void> {
+    if (getFoloScaleDesktop()?.custom) return
     try {
       await deleteNotificationsToken()
     } finally {
@@ -286,18 +280,15 @@ export class AuthService extends IpcService {
     ) {
       throw new Error("The session token belongs to a different server")
     }
+    const cookie = token
+      ? buildBetterAuthSessionTokenCookieHeader(env.VITE_API_URL, token)
+      : await this.getManagedCookieHeader()
     await net
       .fetch(`${env.VITE_API_URL}/better-auth/sign-out`, {
         method: "POST",
         credentials: "omit",
         redirect: redirectPolicy(),
-        headers: this.getAuthRequestHeaders(
-          token
-            ? {
-                Cookie: buildBetterAuthSessionTokenCookieHeader(env.VITE_API_URL, token),
-              }
-            : undefined,
-        ),
+        headers: this.getAuthRequestHeaders(cookie ? { Cookie: cookie } : undefined),
       })
       .catch(() => {})
 

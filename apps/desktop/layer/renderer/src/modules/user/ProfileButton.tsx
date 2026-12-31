@@ -11,7 +11,12 @@ import { memo, useCallback, useLayoutEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router"
 
-import { useIsInMASReview, useServerConfigs } from "~/atoms/server-configs"
+import {
+  isSelfHosted,
+  useIsInMASReview,
+  useIsPaymentEnabled,
+  useLocalCapabilities,
+} from "~/atoms/server-configs"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,10 +42,11 @@ export type ProfileButtonProps = LoginProps & {
 }
 
 export const ProfileButton: FC<ProfileButtonProps> = memo((props) => {
-  const serverConfig = useServerConfigs()
+  const paymentEnabled = useIsPaymentEnabled()
+  const capabilities = useLocalCapabilities()
   const { status, session } = useSession()
   const whoami = useWhoami()
-  const user = session?.user ?? whoami
+  const user = session?.user ?? (isSelfHosted ? undefined : whoami)
   const settingModalPresent = useSettingModal()
   const presentUserProfile = usePresentUserProfileModal("dialog")
   const { t } = useTranslation()
@@ -50,7 +56,7 @@ export const ProfileButton: FC<ProfileButtonProps> = memo((props) => {
   // launch but once the pointer or focus reaches the avatar. The answer is persisted, so later
   // launches know it before the menu opens.
   const [walletWanted, setWalletWanted] = useState(false)
-  const wallet = useWallet({ enabled: walletWanted || dropdown })
+  const wallet = useWallet({ enabled: !isSelfHosted && (walletWanted || dropdown) })
   const hasPowerToken = !!wallet.data?.[0]?.powerToken
   // Decided when the menu opens: an answer that arrives while it is open would insert the entry
   // above Profile and Preferences and move them under the pointer.
@@ -115,7 +121,7 @@ export const ProfileButton: FC<ProfileButtonProps> = memo((props) => {
             <EllipsisHorizontalTextWithTooltip className="mx-auto max-w-[20ch] truncate text-lg">
               {user?.name}
             </EllipsisHorizontalTextWithTooltip>
-            {!isInMASReview && serverConfig?.PAYMENT_ENABLED ? (
+            {paymentEnabled ? (
               <UserProBadge
                 role={role}
                 withText
@@ -140,7 +146,7 @@ export const ProfileButton: FC<ProfileButtonProps> = memo((props) => {
 
         <DropdownMenuSeparator />
 
-        {!isInMASReview && serverConfig?.PAYMENT_ENABLED && (
+        {paymentEnabled && (
           <DropdownMenuItem
             className="pl-3"
             onClick={() => {
@@ -166,7 +172,7 @@ export const ProfileButton: FC<ProfileButtonProps> = memo((props) => {
           </DropdownMenuItem>
         )}
 
-        {!isInMASReview && showWallet && (
+        {!isSelfHosted && !isInMASReview && showWallet && (
           <DropdownMenuItem
             className="pl-3"
             onClick={() => {
@@ -177,15 +183,17 @@ export const ProfileButton: FC<ProfileButtonProps> = memo((props) => {
             {t("user_button.wallet")}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem
-          className="pl-3"
-          onClick={() => {
-            presentUserProfile(user?.id)
-          }}
-          icon={<i className="i-mgc-user-3-cute-re" />}
-        >
-          {t("user_button.profile")}
-        </DropdownMenuItem>
+        {!isSelfHosted && (
+          <DropdownMenuItem
+            className="pl-3"
+            onClick={() => {
+              presentUserProfile(user?.id)
+            }}
+            icon={<i className="i-mgc-user-3-cute-re" />}
+          >
+            {t("user_button.profile")}
+          </DropdownMenuItem>
+        )}
 
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -202,16 +210,18 @@ export const ProfileButton: FC<ProfileButtonProps> = memo((props) => {
 
         <DropdownMenuSeparator />
 
-        <DropdownMenuItem
-          className="pl-3"
-          onClick={() => {
-            navigate("/action")
-          }}
-          icon={<i className="i-mgc-magic-2-cute-re" />}
-        >
-          {t("words.actions")}
-        </DropdownMenuItem>
-        {!isInMASReview && (
+        {!isSelfHosted && (
+          <DropdownMenuItem
+            className="pl-3"
+            onClick={() => {
+              navigate("/action")
+            }}
+            icon={<i className="i-mgc-magic-2-cute-re" />}
+          >
+            {t("words.actions")}
+          </DropdownMenuItem>
+        )}
+        {(isSelfHosted ? capabilities?.rsshubInstances !== false : !isInMASReview) && (
           <DropdownMenuItem
             className="pl-3"
             onClick={() => {
@@ -223,7 +233,7 @@ export const ProfileButton: FC<ProfileButtonProps> = memo((props) => {
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        {!window.electron && (
+        {!isSelfHosted && !window.electron && (
           <>
             <DropdownMenuItem
               className="pl-3"

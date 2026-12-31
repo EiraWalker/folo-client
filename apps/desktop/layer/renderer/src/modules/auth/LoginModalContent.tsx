@@ -13,13 +13,14 @@ import { m } from "motion/react"
 import { useEffect, useMemo, useState } from "react"
 import { Trans, useTranslation } from "react-i18next"
 
+import { useLocalCapabilities } from "~/atoms/server-configs"
 import { useCurrentModal, useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { authClient, loginHandler } from "~/lib/auth"
-import { useSession } from "~/queries/auth"
 import { FoloScaleServerSettingsButton } from "~/modules/settings/FoloScaleServer"
+import { useSession } from "~/queries/auth"
 import { useAuthProviders } from "~/queries/users"
 
-import { LoginWithPassword, RegisterForm } from "./Form"
+import { LoginWithApiKey, LoginWithPassword, RegisterForm } from "./Form"
 import { TokenModalContent } from "./TokenModal"
 
 const selfHosted = env.VITE_FOLOSCALE === "true"
@@ -38,6 +39,7 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
   const { t } = useTranslation(["app", "common"])
   const { data: authProviders, isLoading } = useAuthProviders()
   const { status } = useSession()
+  const localCapabilities = useLocalCapabilities()
 
   const isMobile = useMobile()
 
@@ -68,6 +70,11 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
 
   const [isRegister, setIsRegister] = useState(!selfHosted)
   const [isEmail, setIsEmail] = useState(selfHosted)
+  const [useApiKey, setUseApiKey] = useState(false)
+  const showApiKey =
+    selfHosted &&
+    !!localCapabilities?.apiKeyAuthentication &&
+    (useApiKey || localCapabilities.localPassword === false)
 
   const handleOpenLegal = (type: "privacy" | "tos") => {
     const path = {
@@ -176,11 +183,28 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
           animate={{ opacity: 1, y: 0 }}
           transition={Spring.presets.smooth}
         >
-          {isRegister ? (
+          {showApiKey ? (
+            <LoginWithApiKey />
+          ) : selfHosted && localCapabilities?.localPassword === false ? (
+            <p role="status" className="text-center text-sm text-text-secondary">
+              {t("login.foloscale_password_disabled")}
+            </p>
+          ) : isRegister ? (
             <RegisterForm runtime={runtime} onLoginStateChange={handleLoginStateChange} />
           ) : (
             <LoginWithPassword runtime={runtime} onLoginStateChange={handleLoginStateChange} />
           )}
+          {selfHosted &&
+            localCapabilities?.apiKeyAuthentication &&
+            localCapabilities.localPassword && (
+              <button
+                className="mt-4 w-full rounded-md p-2 text-sm text-accent hover:bg-fill-secondary"
+                type="button"
+                onClick={() => setUseApiKey((current) => !current)}
+              >
+                {t(showApiKey ? "login.foloscale_use_password" : "login.foloscale_use_api_key")}
+              </button>
+            )}
         </m.div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -272,7 +296,9 @@ export const LoginModalContent = (props: LoginModalContentProps) => {
 
       {IN_ELECTRON && (
         <div className="mt-4 flex flex-col items-center gap-2">
-          {selfHosted && <p className="break-all text-xs text-text-secondary">{env.VITE_API_URL}</p>}
+          {selfHosted && (
+            <p className="break-all text-xs text-text-secondary">{env.VITE_API_URL}</p>
+          )}
           <FoloScaleServerSettingsButton />
         </div>
       )}

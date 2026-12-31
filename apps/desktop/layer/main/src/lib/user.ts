@@ -1,4 +1,5 @@
 import type { Credentials } from "@eneris/push-receiver/dist/types"
+import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { FollowAPIError } from "@follow-app/client-sdk"
 
 import { isLinux, isMacOS, isWindows } from "~/env"
@@ -37,6 +38,7 @@ const isTransientError = (error: unknown) =>
 
 /** Sends the push token to the server, the stored one unless new credentials come with the call */
 export const updateNotificationsToken = async (newCredentials?: Credentials) => {
+  if (getFoloScaleDesktop()?.custom) return
   if (newCredentials) {
     store.set("notifications-credentials", newCredentials)
   }
@@ -82,6 +84,7 @@ export const updateNotificationsToken = async (newCredentials?: Credentials) => 
  * sign-in.
  */
 export const ensureNotificationsTokenSent = async () => {
+  if (getFoloScaleDesktop()?.custom) return
   const token = store.get("notifications-credentials")?.fcm?.token
   if (!token || store.get("notifications-token-sent") === token) return
   // Signed out, the upload can only fail, at every push connection. Signing in sends the token.
@@ -90,6 +93,7 @@ export const ensureNotificationsTokenSent = async () => {
 }
 
 export const deleteNotificationsToken = async () => {
+  if (getFoloScaleDesktop()?.custom) return
   // A pending retry would register the device again for the account that signs out
   cancelRetry()
   retryCount = 0

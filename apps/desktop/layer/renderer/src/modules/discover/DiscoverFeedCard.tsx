@@ -10,6 +10,7 @@ import { memo } from "react"
 import { useTranslation } from "react-i18next"
 import { useLocation } from "react-router"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { Media } from "~/components/ui/media/Media"
 import { useFollow } from "~/hooks/biz/useFollow"
 import { navigateEntry } from "~/hooks/biz/useNavigateEntry"
@@ -44,7 +45,7 @@ export function FeedCardActions<T extends TrendingFeedItem | DiscoveryItem>({
       {!isSubscribed && (
         <Button
           variant="ghost"
-          disabled={!item.feed?.id && !list?.id}
+          disabled={!item.feed?.id && !list?.id && !(isSelfHosted && item.feed?.url)}
           buttonClassName="rounded-lg px-3 font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-white"
           onClick={() => {
             const backPath = `${location.pathname}${location.search}`
@@ -53,7 +54,12 @@ export function FeedCardActions<T extends TrendingFeedItem | DiscoveryItem>({
               navigateEntry({ listId: list.id, view: list.view, backPath })
               return
             }
-            if (!item.feed?.id) return
+            if (!item.feed?.id) {
+              if (isSelfHosted && item.feed?.url) {
+                follow({ isList: false, url: item.feed.url, onSuccess: () => onSuccess?.(item) })
+              }
+              return
+            }
             navigateEntry({
               feedId: item.feed.id,
               view: item.analytics?.view ?? 0,
@@ -99,8 +105,11 @@ interface DiscoverFeedCardProps {
 export const DiscoverFeedCard: FC<DiscoverFeedCardProps> = memo(
   ({ item, onSuccess, className }) => {
     const { t } = useTranslation("common")
+    const follow = useFollow()
 
     const isSubscribed = useIsSubscribed(item.feed?.id || item.list?.id || "")
+    const summary = <FollowSummary feed={(item.feed || item.list!) as any} docs={item.docs} />
+    const previewUrl = isSelfHosted && !item.feed?.id ? item.feed?.url : undefined
 
     return (
       <Card
@@ -111,7 +120,19 @@ export const DiscoverFeedCard: FC<DiscoverFeedCardProps> = memo(
         )}
       >
         <CardHeader className="p-4 pb-2">
-          <FollowSummary feed={(item.feed || item.list!) as any} docs={item.docs} />
+          {previewUrl ? (
+            <button
+              type="button"
+              className="w-full rounded-md text-left hover:text-accent"
+              onClick={() =>
+                follow({ isList: false, url: previewUrl, onSuccess: () => onSuccess?.(item) })
+              }
+            >
+              {summary}
+            </button>
+          ) : (
+            summary
+          )}
         </CardHeader>
         <CardContent className="px-4">
           {item.docs ? (

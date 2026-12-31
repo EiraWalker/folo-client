@@ -2,10 +2,20 @@ import { useUserRole } from "@follow/store/user/hooks"
 import { useMemo } from "react"
 
 import { useDebugFeatureValue } from "~/atoms/debug-feature"
-import { useIsInMASReview, useServerConfigs } from "~/atoms/server-configs"
+import { isSelfHosted, useIsInMASReview, useServerConfigs } from "~/atoms/server-configs"
 
 import { getMemoizedSettings } from "../settings-glob"
 import type { SettingPageContext } from "../utils"
+
+const officialSettings = new Set([
+  "ai",
+  "cli",
+  "integration",
+  "list",
+  "notifications",
+  "plan",
+  "profile",
+])
 
 export const useSettingPageContext = (): SettingPageContext => {
   const role = useUserRole()
@@ -18,7 +28,12 @@ export const useAvailableSettings = () => {
   const serverConfigs = useServerConfigs()
   const debugFeatureValue = useDebugFeatureValue()
   return useMemo(
-    () => getMemoizedSettings().filter((t) => !t.loader.hideIf?.(ctx, serverConfigs)),
+    () =>
+      getMemoizedSettings().filter(
+        (tab) =>
+          !(isSelfHosted && officialSettings.has(tab.path)) &&
+          !tab.loader.hideIf?.(ctx, serverConfigs),
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ctx, serverConfigs, debugFeatureValue],
   )

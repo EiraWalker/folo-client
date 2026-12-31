@@ -14,7 +14,9 @@ export const ConfirmDeleteModalContent = ({ id, dismiss }: { dismiss: () => void
     },
     onSuccess: () => {
       Queries.rsshub.list().invalidate()
+      Queries.rsshub.status().invalidate()
       toast.success(t("rsshub.table.delete.success"))
+      dismiss()
     },
     onError: (error) => {
       toast.error(error.message)
@@ -30,10 +32,8 @@ export const ConfirmDeleteModalContent = ({ id, dismiss }: { dismiss: () => void
       <div className="flex justify-end">
         <Button
           buttonClassName="bg-red-600"
-          onClick={() => {
-            deleteMutation.mutate()
-            dismiss()
-          }}
+          isLoading={deleteMutation.isPending}
+          onClick={() => deleteMutation.mutate()}
         >
           {t("rsshub.table.delete.label")}
         </Button>

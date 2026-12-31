@@ -1,8 +1,12 @@
+import { Navigate } from "react-router"
+
+import { isSelfHosted } from "~/atoms/server-configs"
 import { AIChatRoot } from "~/modules/ai-chat/components/layouts/AIChatRoot"
 import { ChatPageHeader } from "~/modules/ai-chat/components/layouts/ChatHeader"
 import { ChatInterface } from "~/modules/ai-chat/components/layouts/ChatInterface"
 
 export const Component = () => {
+  if (isSelfHosted) return <Navigate to="/" replace />
   return (
     <div
       className="relative flex h-screen w-full flex-col [&_[data-testid=welcome-screen-header]]:-translate-y-24"

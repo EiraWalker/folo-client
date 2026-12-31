@@ -10,8 +10,9 @@ import type { RSSHubAnalyticsResponse, RSSHubNamespace } from "@follow-app/clien
 import { keepPreviousData } from "@tanstack/react-query"
 import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Link, useParams } from "react-router"
+import { Link, Navigate, useParams } from "react-router"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useUISettingKey } from "~/atoms/settings/ui"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { useFollow } from "~/hooks/biz/useFollow"
@@ -30,6 +31,15 @@ const LanguageMap = {
 } as const
 
 export const Component = () => {
+  const { category } = useParams()
+  if (isSelfHosted) {
+    const query = new URLSearchParams(category && category !== "all" ? { category } : {})
+    return <Navigate to={{ pathname: "/discover", search: query.toString() }} replace />
+  }
+  return <OfficialCategory />
+}
+
+const OfficialCategory = () => {
   const { t } = useTranslation()
   const lang = useUISettingKey("discoverLanguage")
   const category = useParams().category as (typeof RSSHubCategories)[number]

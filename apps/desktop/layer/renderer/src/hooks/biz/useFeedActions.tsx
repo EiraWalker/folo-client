@@ -21,6 +21,7 @@ import { toast } from "sonner"
 
 import type { FollowMenuItem, MenuItemInput } from "~/atoms/context-menu"
 import { MenuItemSeparator, MenuItemText } from "~/atoms/context-menu"
+import { isSelfHosted } from "~/atoms/server-configs"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { copyToClipboardWithFeedback } from "~/lib/clipboard"
 import { UrlBuilder } from "~/lib/url-builder"
@@ -75,7 +76,7 @@ export const useFeedActions = ({
 
   const { mutateAsync: addFeedToListMutation } = useAddFeedToFeedList()
   const { mutateAsync: removeFeedFromListMutation } = useRemoveFeedFromFeedList()
-  const { mutateAsync: resetFeed } = useResetFeed()
+  const { mutate: resetFeed } = useResetFeed()
   const { mutate: addFeedsToCategoryMutation } = useBatchUpdateSubscription()
   const presentCategoryCreationModal = useCategoryCreationModal()
 
@@ -134,55 +135,56 @@ export const useFeedActions = ({
         requiresLogin: true,
       }),
       new MenuItemSeparator(isEntryList),
-      new MenuItemText({
-        label: t("sidebar.feed_column.context_menu.add_feeds_to_list"),
-        disabled: isInbox,
-        supportMultipleSelection: true,
-        requiresLogin: true,
-        submenu: [
-          ...listByView.map((list) => {
-            const isIncluded = list.feedIds.includes(feedId)
-            return new MenuItemText({
-              label: list.title || "",
-              checked: isIncluded,
-              click() {
-                if (isMultipleSelection) {
-                  addFeedToListMutation({
-                    feedIds,
-                    listId: list.id,
-                  })
-                  return
-                }
+      !isSelfHosted &&
+        new MenuItemText({
+          label: t("sidebar.feed_column.context_menu.add_feeds_to_list"),
+          disabled: isInbox,
+          supportMultipleSelection: true,
+          requiresLogin: true,
+          submenu: [
+            ...listByView.map((list) => {
+              const isIncluded = list.feedIds.includes(feedId)
+              return new MenuItemText({
+                label: list.title || "",
+                checked: isIncluded,
+                click() {
+                  if (isMultipleSelection) {
+                    addFeedToListMutation({
+                      feedIds,
+                      listId: list.id,
+                    })
+                    return
+                  }
 
-                if (!isIncluded) {
-                  addFeedToListMutation({
-                    feedId,
-                    listId: list.id,
-                  })
-                } else {
-                  removeFeedFromListMutation({
-                    feedId,
-                    listId: list.id,
-                  })
-                }
+                  if (!isIncluded) {
+                    addFeedToListMutation({
+                      feedId,
+                      listId: list.id,
+                    })
+                  } else {
+                    removeFeedFromListMutation({
+                      feedId,
+                      listId: list.id,
+                    })
+                  }
+                },
+                requiresLogin: true,
+              })
+            }),
+            listByView.length > 0 && new MenuItemSeparator(),
+            new MenuItemText({
+              label: t("sidebar.feed_actions.create_list"),
+              icon: <i className="i-mgc-add-cute-re" />,
+              click() {
+                present({
+                  title: t("sidebar.feed_actions.create_list"),
+                  content: () => <ListCreationModalContent />,
+                })
               },
               requiresLogin: true,
-            })
-          }),
-          listByView.length > 0 && new MenuItemSeparator(),
-          new MenuItemText({
-            label: t("sidebar.feed_actions.create_list"),
-            icon: <i className="i-mgc-add-cute-re" />,
-            click() {
-              present({
-                title: t("sidebar.feed_actions.create_list"),
-                content: () => <ListCreationModalContent />,
-              })
-            },
-            requiresLogin: true,
-          }),
-        ],
-      }),
+            }),
+          ],
+        }),
       new MenuItemText({
         label: t("sidebar.feed_column.context_menu.add_feeds_to_category"),
         disabled: isInbox,
@@ -217,7 +219,8 @@ export const useFeedActions = ({
           }),
         ],
       }),
-      !related.ownerUserId &&
+      !isSelfHosted &&
+        !related.ownerUserId &&
         !!isBizId(related.id) &&
         related.type === "feed" &&
         new MenuItemText({
@@ -231,7 +234,7 @@ export const useFeedActions = ({
           disabled: isEntryList,
           requiresLogin: true,
         }),
-      ...(isFeedOwner
+      ...(isFeedOwner && !isSelfHosted
         ? [
             MenuItemSeparator.default,
             new MenuItemText({
@@ -248,6 +251,13 @@ export const useFeedActions = ({
             MenuItemSeparator.default,
           ]
         : []),
+      isSelfHosted &&
+        feed &&
+        new MenuItemText({
+          label: t("sidebar.feed_actions.reset_feed"),
+          click: () => resetFeed(feedId),
+          requiresLogin: true,
+        }),
       new MenuItemSeparator(isEntryList),
       new MenuItemText({
         label: t("sidebar.feed_actions.open_feed_in_browser", {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
-import { useIsInMASReview } from "~/atoms/server-configs"
+import { isSelfHosted, useIsInMASReview } from "~/atoms/server-configs"
 import { getProviders } from "~/lib/auth"
 
 export interface AuthProvider {
@@ -15,6 +15,7 @@ export const useAuthProviders = () => {
   const isInMASReview = useIsInMASReview()
   return useQuery({
     queryKey: ["providers", isInMASReview],
+    enabled: !isSelfHosted,
     queryFn: async () => {
       const data = (await getProviders()).data as Record<string, AuthProvider>
       if (isInMASReview) {

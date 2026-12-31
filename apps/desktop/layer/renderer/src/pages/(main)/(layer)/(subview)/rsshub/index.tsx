@@ -7,6 +7,7 @@ import type { RSSHubListItem } from "@follow-app/client-sdk"
 import { memo, useCallback, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { ErrorTooltip } from "~/components/common/ErrorTooltip"
 import { HeaderActionButton, HeaderActionGroup } from "~/components/ui/button/HeaderActionButton"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
@@ -15,12 +16,17 @@ import { useSetSubViewRightView, useSubViewTitle } from "~/modules/app-layout/su
 import { useTOTPModalWrapper } from "~/modules/profile/hooks"
 import { AddModalContent } from "~/modules/rsshub/add-modal-content"
 import { ConfirmDeleteModalContent } from "~/modules/rsshub/delete-modal-content"
+import { LocalInstances } from "~/modules/rsshub/LocalInstances"
 import { SetModalContent } from "~/modules/rsshub/set-modal-content"
 import { UserAvatar } from "~/modules/user/UserAvatar"
 import { Queries } from "~/queries"
 import { useSetRSSHubMutation } from "~/queries/rsshub"
 
 export function Component() {
+  return isSelfHosted ? <LocalInstances /> : <OfficialInstances />
+}
+
+function OfficialInstances() {
   const { t } = useTranslation("settings")
   const { present } = useModalStack()
 

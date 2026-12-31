@@ -38,6 +38,7 @@ import { Trans, useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { CopyButton } from "~/components/ui/button/CopyButton"
 import { Markdown } from "~/components/ui/markdown/Markdown"
 import {
@@ -102,6 +103,7 @@ export type RouteParams = Record<
 export const DiscoverFeedForm = ({
   route,
   routePrefix,
+  instanceId,
   noDescription,
   routeParams,
   viewportClassName,
@@ -109,17 +111,26 @@ export const DiscoverFeedForm = ({
 }: {
   route: RSSHubRouteMetadata
   routePrefix: string
+  instanceId?: string
   noDescription?: boolean
   routeParams?: RouteParams
   viewportClassName?: string
   rootClassName?: string
 }) => {
   const { t } = useTranslation()
-  const keys = useMemo(() => parseRegexpPathParams(route.path), [route.path])
+  const keys = useMemo(
+    () =>
+      parseRegexpPathParams(
+        route.path,
+        isSelfHosted ? { excludeNames: [], forceExcludeNames: [] } : undefined,
+      ),
+    [route.path],
+  )
 
   const formPlaceholder = useMemo<Record<string, string>>(() => {
     if (!route.example) return {}
-    return parseFullPathParams(route.example.replace(`/${routePrefix}`, ""), route.path)
+    const example = route.example.replace(/^https?:\/\/[^/]+/, "").replace(/^rsshub:\/\//, "/")
+    return parseFullPathParams(example.replace(`/${routePrefix}`, ""), route.path)
   }, [route.example, route.path, routePrefix])
   const dynamicFormSchema = useMemo(
     () =>
@@ -192,20 +203,28 @@ export const DiscoverFeedForm = ({
         present({
           title: t("feed_form.add_feed"),
           modalContentClassName: "overflow-visible",
-          content: () => <FeedForm url={finalUrl} onSuccess={dismissAll} />,
+          content: () => (
+            <FeedForm
+              url={finalUrl}
+              instanceId={instanceId}
+              defaultValues={route.view === undefined ? undefined : { view: String(route.view) }}
+              onSuccess={dismissAll}
+            />
+          ),
         })
       } catch (err: unknown) {
         if (err instanceof MissingOptionalParamError) {
           toast.error(err.message)
           const idx = keys.findIndex((item) => item.name === err.param)
 
-          form.setFocus(keys[idx === 0 ? 0 : idx - 1]!.name, {
-            shouldSelect: true,
-          })
+          const previous = keys[Math.max(0, idx - 1)]
+          if (previous) form.setFocus(previous.name, { shouldSelect: true })
+        } else {
+          toast.error(t("discover.invalid_rsshub_route"))
         }
       }
     },
-    [dismissAll, form, keys, present, route, routeParams, routePrefix],
+    [dismissAll, form, instanceId, keys, present, route, routeParams, routePrefix, t],
   )
 
   const formElRef = useRef<HTMLFormElement>(null)

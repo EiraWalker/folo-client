@@ -9,6 +9,7 @@ import {
   useEntryInReadabilityStatus,
   useEntryIsInReadability,
 } from "~/atoms/readability"
+import { isSelfHosted } from "~/atoms/server-configs"
 
 export const ReadabilityNotice = ({ entryId }: { entryId: string }) => {
   const { t } = useTranslation()
@@ -17,7 +18,7 @@ export const ReadabilityNotice = ({ entryId }: { entryId: string }) => {
   const isInReadability = useEntryIsInReadability(entryId)
   const status = useEntryInReadabilityStatus(entryId)
 
-  if (!isInReadability) {
+  if (!isInReadability || (isSelfHosted && result)) {
     return null
   }
 

@@ -29,15 +29,83 @@ import { useRecaptchaToken } from "~/hooks/common"
 import { loginHandler, signUp, twoFactor } from "~/lib/auth"
 import { ipcServices } from "~/lib/client"
 import { setAuthSessionToken } from "~/lib/client-session"
+import { fetchWithElectronAuth } from "~/lib/electron-auth-fetch"
 import { getAuthErrorMessage } from "~/lib/error-parser"
 import { handleSessionChanges } from "~/queries/auth"
 
 import { TOTPForm } from "../profile/two-factor"
 
+const selfHosted = env.VITE_FOLOSCALE === "true"
 const formSchema = z.object({
   email: z.string().email(),
   password: IN_ELECTRON ? z.string().min(8).max(128) : z.string().min(8).max(128).or(z.literal("")),
 })
+const localLoginSchema = z.object({
+  email: z.string().trim().min(1).max(254),
+  password: z.string().min(1).max(256),
+})
+
+async function signInToLocalServer(
+  path: "/better-auth/sign-in/email" | "/better-auth/sign-in/api-key",
+  body: { email: string; password: string } | { apiKey: string },
+  fallback: string,
+) {
+  const response = await fetchWithElectronAuth(
+    new Request(new URL(path, env.VITE_API_URL), {
+      method: "POST",
+      credentials: "include",
+      redirect: "error",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  )
+  const result: { user?: unknown; message?: string } | null = await response
+    .json()
+    .catch(() => null)
+  if (!response.ok || !result?.user) throw new Error(result?.message || fallback)
+  handleSessionChanges()
+}
+
+export function LoginWithApiKey() {
+  const { t } = useTranslation("app")
+  const form = useForm({ defaultValues: { apiKey: "" } })
+  const onSubmit = form.handleSubmit(async ({ apiKey }) => {
+    try {
+      await signInToLocalServer(
+        "/better-auth/sign-in/api-key",
+        { apiKey: apiKey.trim() },
+        t("login.foloscale_unreachable"),
+      )
+    } catch (error) {
+      toast.error(
+        error instanceof TypeError
+          ? t("login.foloscale_unreachable")
+          : getAuthErrorMessage(error instanceof Error ? error : undefined),
+      )
+    } finally {
+      form.reset()
+    }
+  })
+  return (
+    <form data-testid="login-api-key-form" onSubmit={onSubmit} className="flex flex-col gap-3">
+      <label className="text-sm font-medium">
+        {t("login.foloscale_api_key")}
+        <Input
+          className="mt-2"
+          data-testid="login-api-key-input"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          required
+          {...form.register("apiKey", { required: true, maxLength: 128 })}
+        />
+      </label>
+      <Button type="submit" isLoading={form.formState.isSubmitting}>
+        {t("words.login")}
+      </Button>
+    </form>
+  )
+}
 
 const getAuthTokenFromResult = (result: unknown) => {
   if (!result || typeof result !== "object") {
@@ -191,7 +259,7 @@ export function LoginWithPassword({
   const { t } = useTranslation("app")
   const { t: tSettings } = useTranslation("settings")
   const form = useForm<z.infer<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(selfHosted ? localLoginSchema : formSchema),
     defaultValues: {
       email: "",
       password: "",
@@ -203,6 +271,23 @@ export function LoginWithPassword({
   const requestRecaptchaToken = useRecaptchaToken()
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (selfHosted) {
+      try {
+        await signInToLocalServer(
+          "/better-auth/sign-in/email",
+          { email: values.email.trim(), password: values.password },
+          t("login.foloscale_unreachable"),
+        )
+      } catch (error) {
+        toast.error(
+          error instanceof TypeError
+            ? t("login.foloscale_unreachable")
+            : getAuthErrorMessage(error instanceof Error ? error : undefined),
+        )
+      }
+      return
+    }
+
     const recaptchaToken = await requestRecaptchaToken("desktop_login")
     // Electron sends credential requests from the main process, which cannot read the
     // app's language, so it travels with the other headers.
@@ -211,7 +296,7 @@ export function LoginWithPassword({
       ...(recaptchaToken ? { "x-token": `r3:${recaptchaToken}` } : {}),
     }
 
-    if (env.VITE_FOLOSCALE !== "true" && !IN_ELECTRON && !values.password?.trim()) {
+    if (!IN_ELECTRON && !values.password?.trim()) {
       const result = await loginHandler("magicLink", runtime, {
         email: values.email,
         headers,
@@ -299,15 +384,15 @@ export function LoginWithPassword({
           name="email"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{t("login.email")}</FormLabel>
+              <FormLabel>{t(selfHosted ? "login.foloscale_username" : "login.email")}</FormLabel>
               <FormControl>
                 <Input
                   data-testid="login-email-input"
-                  type="email"
+                  type={selfHosted ? "text" : "email"}
                   autoCapitalize="none"
-                  autoComplete="email"
+                  autoComplete={selfHosted ? "username" : "email"}
                   autoCorrect="off"
-                  inputMode="email"
+                  inputMode={selfHosted ? "text" : "email"}
                   spellCheck={false}
                   {...field}
                 />
@@ -327,22 +412,24 @@ export function LoginWithPassword({
                     ? t("login.password")
                     : `${t("login.password")} (${t("login.password_optional")})`}
                 </span>
-                <a
-                  href={`${env.VITE_WEB_URL}/forget-password`}
-                  target="_blank"
-                  rel="noreferrer"
-                  tabIndex={-1}
-                  className="block py-1 text-xs text-accent hover:underline"
-                >
-                  {t("login.forget_password.note")}
-                </a>
+                {!selfHosted && (
+                  <a
+                    href={`${env.VITE_WEB_URL}/forget-password`}
+                    target="_blank"
+                    rel="noreferrer"
+                    tabIndex={-1}
+                    className="block py-1 text-xs text-accent hover:underline"
+                  >
+                    {t("login.forget_password.note")}
+                  </a>
+                )}
               </FormLabel>
               <FormControl>
                 <Input
                   data-testid="login-password-input"
                   type="password"
                   autoCapitalize="none"
-                  autoComplete={IN_ELECTRON ? "current-password" : "new-password"}
+                  autoComplete={selfHosted || IN_ELECTRON ? "current-password" : "new-password"}
                   autoCorrect="off"
                   spellCheck={false}
                   {...field}
@@ -360,31 +447,36 @@ export function LoginWithPassword({
             disabled={!form.formState.isValid}
             size="lg"
           >
-            {IN_ELECTRON || (form.watch("password") && form.watch("password")?.trim() !== "")
-              ? t("login.continueWith", { provider: t("words.email") })
-              : t("login.send_magic_link")}
+            {selfHosted
+              ? t("words.login")
+              : IN_ELECTRON || (form.watch("password") && form.watch("password")?.trim() !== "")
+                ? t("login.continueWith", { provider: t("words.email") })
+                : t("login.send_magic_link")}
           </Button>
         </div>
       </form>
 
-      <Divider className="my-4" />
-
-      <div className="pb-2 text-center text-sm text-text-secondary">
-        <Trans
-          t={t}
-          i18nKey="login.no_account"
-          components={{
-            strong: (
-              <button
-                data-testid="login-switch-register"
-                type="button"
-                className="inline-flex cursor-pointer items-center gap-1 text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2"
-                onClick={() => onLoginStateChange("register")}
-              />
-            ),
-          }}
-        />
-      </div>
+      {!selfHosted && (
+        <>
+          <Divider className="my-4" />
+          <div className="pb-2 text-center text-sm text-text-secondary">
+            <Trans
+              t={t}
+              i18nKey="login.no_account"
+              components={{
+                strong: (
+                  <button
+                    data-testid="login-switch-register"
+                    type="button"
+                    className="inline-flex cursor-pointer items-center gap-1 text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:ring-offset-2"
+                    onClick={() => onLoginStateChange("register")}
+                  />
+                ),
+              }}
+            />
+          </div>
+        </>
+      )}
     </Form>
   )
 }

@@ -31,14 +31,17 @@ import {
 export const invalidateEntriesQuery = ({
   views,
   collection,
+  all,
 }: {
   views?: FeedViewType[]
   collection?: true
+  all?: true
 }) => {
   return queryClient().invalidateQueries({
     predicate: (query) => {
       const { queryKey } = query
       if (Array.isArray(queryKey) && queryKey[0] === "entries") {
+        if (all) return true
         const feedId = queryKey[1]
         const view = queryKey[4]
 
