@@ -203,7 +203,9 @@ export async function runAcceptance({
       .getByLabel(/Access Key/)
       .fill(fixtureKey)
     await button("Add").click()
-    await visible("rsshub-set-default").click()
+    await expect(
+      getPage().getByTestId("rsshub-instance-card").getByText("Primary", { exact: true }),
+    ).toBeVisible()
     await navigate("/discover")
 
     const input = visible("discover-form-input")
@@ -244,6 +246,7 @@ export async function runAcceptance({
       visible,
       expect,
       observeResponses: false,
+      homepage: `${fixtureURL}/ordinary/creator/946974`,
       confirmSubscription: async () => {
         const result = await foloscale("/subscriptions?view=3")
         const subscription = result.data.find(

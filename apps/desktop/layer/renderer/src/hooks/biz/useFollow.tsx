@@ -17,6 +17,7 @@ export interface FollowOptions {
   isList: boolean
   id?: string
   url?: string
+  instanceId?: string
 
   onSuccess?: () => void
   defaultValues?: Partial<ListFormDataValuesType> | Partial<FeedFormDataValuesType>
@@ -68,6 +69,7 @@ export const useFollow = () => {
             <FeedForm
               id={id}
               url={url}
+              instanceId={options?.instanceId}
               defaultValues={options?.defaultValues as FeedFormDataValuesType}
               onSuccess={onSuccess}
             />

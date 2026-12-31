@@ -103,7 +103,6 @@ export type RouteParams = Record<
 export const DiscoverFeedForm = ({
   route,
   routePrefix,
-  instanceId,
   noDescription,
   routeParams,
   viewportClassName,
@@ -111,7 +110,6 @@ export const DiscoverFeedForm = ({
 }: {
   route: RSSHubRouteMetadata
   routePrefix: string
-  instanceId?: string
   noDescription?: boolean
   routeParams?: RouteParams
   viewportClassName?: string
@@ -206,7 +204,6 @@ export const DiscoverFeedForm = ({
           content: () => (
             <FeedForm
               url={finalUrl}
-              instanceId={instanceId}
               defaultValues={route.view === undefined ? undefined : { view: String(route.view) }}
               onSuccess={dismissAll}
             />
@@ -224,7 +221,7 @@ export const DiscoverFeedForm = ({
         }
       }
     },
-    [dismissAll, form, instanceId, keys, present, route, routeParams, routePrefix, t],
+    [dismissAll, form, keys, present, route, routeParams, routePrefix, t],
   )
 
   const formElRef = useRef<HTMLFormElement>(null)

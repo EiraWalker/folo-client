@@ -124,9 +124,15 @@ export const FeedForm: Component<{
 
   onSuccess?: () => void
 }> = ({ id: _id, defaultValues, url, instanceId: initialInstanceId, onSuccess }) => {
-  const [instanceId, setInstanceId] = useState(initialInstanceId)
-  const selectInstance = isSelfHosted && !_id && url?.startsWith("rsshub://")
-  const queryParams = { id: _id, url, instanceId: selectInstance ? instanceId : undefined }
+  const [instanceOverride, setInstanceOverride] = useState<string | null | undefined>(
+    initialInstanceId,
+  )
+  const isRSSHubURL = isSelfHosted && !!url?.startsWith("rsshub://")
+  const queryParams = {
+    id: _id,
+    url,
+    instanceId: isRSSHubURL && !_id ? (instanceOverride ?? undefined) : undefined,
+  }
 
   const feedQuery = useFeedQuery(queryParams)
 
@@ -135,8 +141,16 @@ export const FeedForm: Component<{
     id,
     url,
   }) as FeedModel | undefined
-  const preview = feedQuery.data?.feed as FeedModel | undefined
+  const preview = feedQuery.data?.feed as
+    | (FeedModel & {
+        rsshubProvider?: { id: string; baseUrl: string }
+      })
+    | undefined
+  const selectInstance = isRSSHubURL || (isSelfHosted && !!preview?.url?.startsWith("rsshub://"))
   const feed = selectInstance ? preview : feedFromStore || preview
+  const boundProvider = feedQuery.data?.subscription ? (preview?.rsshubInstanceId ?? null) : null
+  const instanceId = instanceOverride === undefined ? boundProvider : instanceOverride
+  const providerChanged = selectInstance && instanceId !== boundProvider
 
   const { t } = useTranslation()
 
@@ -161,7 +175,17 @@ export const FeedForm: Component<{
         "mx-auto min-h-[420px] w-full max-w-[550px] lg:min-w-[550px]",
       )}
     >
-      {selectInstance && <InstanceSelect value={instanceId} onChange={setInstanceId} />}
+      {selectInstance && (
+        <InstanceSelect
+          value={instanceId ?? undefined}
+          onChange={(id) => setInstanceOverride(id ?? null)}
+        />
+      )}
+      {preview?.rsshubProvider && isSelfHosted && (
+        <p className="mb-2 text-xs text-text-secondary">
+          {t("discover.local.preview_provider", { url: preview.rsshubProvider.baseUrl })}
+        </p>
+      )}
       {useMemo(() => {
         switch (true) {
           case !!feed: {
@@ -183,7 +207,7 @@ export const FeedForm: Component<{
                         defaultValues,
                         id,
                         url,
-                        instanceId: feed.rsshubInstanceId ?? instanceId,
+                        instanceId: providerChanged ? instanceId : undefined,
 
                         onSuccess,
                         isLoading: feedQuery.isLoading,
@@ -240,6 +264,7 @@ export const FeedForm: Component<{
         feedQuery.isLoading,
         id,
         instanceId,
+        providerChanged,
         isInModal,
         onSuccess,
         t,
@@ -274,7 +299,7 @@ const FeedInnerForm = ({
   defaultValues?: z.infer<typeof formSchema>
   id?: string
   url?: string
-  instanceId?: string
+  instanceId?: string | null
 
   onSuccess?: () => void
   subscriptionData?: {
@@ -304,7 +329,8 @@ const FeedInnerForm = ({
   const { setClickOutSideToDismiss, dismiss } = useCurrentModal()
   const queryClient = useQueryClient()
 
-  const hasUnsavedChanges = useFormHasChanges(form)
+  const hasFormChanges = useFormHasChanges(form)
+  const hasUnsavedChanges = hasFormChanges || instanceId !== undefined
   useEffect(() => {
     setClickOutSideToDismiss(!hasUnsavedChanges)
   }, [hasUnsavedChanges, setClickOutSideToDismiss])
@@ -358,13 +384,15 @@ const FeedInnerForm = ({
         userId,
         type: "feed",
         listId: undefined,
-        ...(isSelfHosted && instanceId && { instanceId }),
       } as const
 
       if (isEdit) {
-        return subscriptionSyncService.edit(body)
+        return subscriptionSyncService.edit(body, isSelfHosted ? instanceId : undefined)
       } else {
-        return subscriptionSyncService.subscribe(body)
+        return subscriptionSyncService.subscribe({
+          ...body,
+          ...(isSelfHosted && instanceId ? { instanceId } : {}),
+        })
       }
     },
     onSuccess: (_data, { isEdit }) => {

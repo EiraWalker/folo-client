@@ -94,6 +94,8 @@ export function FeedCardActions<T extends TrendingFeedItem | DiscoveryItem>({
   )
 }
 
+type RSSHubProvider = { id: string; baseUrl: string }
+
 interface DiscoverFeedCardProps {
   item: DiscoveryItem
   onSuccess?: (item: DiscoveryItem) => void
@@ -110,31 +112,45 @@ export const DiscoverFeedCard: FC<DiscoverFeedCardProps> = memo(
     const isSubscribed = useIsSubscribed(item.feed?.id || item.list?.id || "")
     const summary = <FollowSummary feed={(item.feed || item.list!) as any} docs={item.docs} />
     const previewUrl = isSelfHosted && !item.feed?.id ? item.feed?.url : undefined
+    const providers = isSelfHosted
+      ? (item.feed as (DiscoveryItem["feed"] & { rsshubProviders?: RSSHubProvider[] }) | undefined)
+          ?.rsshubProviders
+      : undefined
 
     return (
       <Card
+        data-testid="discover-feed-card"
         data-feed-id={item.feed?.id || item.list?.id}
         className={cn(
           "select-text overflow-hidden border border-zinc-200/50 bg-white/80 backdrop-blur-xl transition-all duration-300 dark:border-zinc-800/50 dark:bg-neutral-800/50",
           className,
         )}
       >
-        <CardHeader className="p-4 pb-2">
-          {previewUrl ? (
-            <button
-              type="button"
-              className="w-full rounded-md text-left hover:text-accent"
-              onClick={() =>
-                follow({ isList: false, url: previewUrl, onSuccess: () => onSuccess?.(item) })
-              }
-            >
-              {summary}
-            </button>
-          ) : (
-            summary
-          )}
-        </CardHeader>
+        <CardHeader className="p-4 pb-2">{summary}</CardHeader>
         <CardContent className="px-4">
+          {!!providers?.length && previewUrl && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+              <span>{t("discover.local.matching_providers", { ns: "app" })}</span>
+              {providers.map((provider) => (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  key={provider.id}
+                  onClick={() =>
+                    follow({
+                      isList: false,
+                      url: previewUrl,
+                      instanceId: provider.id,
+                      onSuccess: () => onSuccess?.(item),
+                    })
+                  }
+                >
+                  {provider.baseUrl}
+                </Button>
+              ))}
+            </div>
+          )}
           {item.docs ? (
             <a href={item.docs} target="_blank" rel="noreferrer">
               <Button buttonClassName="rounded-full bg-zinc-900 px-6 text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-zinc-900">

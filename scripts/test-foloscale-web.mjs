@@ -212,15 +212,16 @@ try {
     .last()
     .click()
   assert.equal((await onCreate).status(), 200)
-  const onUse = wait("POST", "/rsshub/use")
-  await visible("rsshub-set-default").click()
-  assert.equal((await onUse).status(), 200)
+  await expect(
+    page.getByTestId("rsshub-instance-card").getByText("Primary", { exact: true }),
+  ).toBeVisible()
 
   console.log("Browser selected the custom RSSHub instance.")
   await subscribeBilibili({
     page,
     visible,
     expect,
+    homepage: `${fixtureOrigin}/ordinary/creator/946974`,
     navigate: (path) => page.goto(new URL(path, first).href, { waitUntil: "domcontentloaded" }),
   })
   console.log(
@@ -468,29 +469,24 @@ try {
   await input.fill("rsshub://bilibili/user/video/946974")
   await visible("discover-form-submit").click()
   const feedForm = visible("feed-form-container")
-  const selectedPreview = page.waitForResponse((response) => {
-    const url = new URL(response.url())
-    return url.pathname === "/feeds" && url.searchParams.get("instanceId") === alternate.id
-  })
-  void selectedPreview.catch(() => {})
+  await expect(feedForm).toBeVisible()
   await feedForm.getByTestId("rsshub-instance-select").selectOption(alternate.id)
-  assert.equal((await selectedPreview).status(), 200)
-  await expect(
-    feedForm.getByText("Fixture Bilibili Video (second instance)", { exact: true }).first(),
-  ).toBeVisible()
-  const secondFollow = wait("POST", "/subscriptions")
+  const providerUpdate = wait("PATCH", "/subscriptions")
   await visible("feed-form-submit").click()
-  assert.equal((await secondFollow).status(), 200)
+  assert.equal((await providerUpdate).status(), 200)
+  const changedVideo = (await accountRequest({ path: `/feeds?id=${video.feedId}` })).json.data
+  assert.equal(changedVideo.feed.rsshubInstanceId, alternate.id)
   await page.goto(`${first}/rsshub`, { waitUntil: "domcontentloaded" })
   const defaultChange = wait("POST", "/rsshub/use")
   await page
-    .locator("li")
+    .getByTestId("rsshub-instance-card")
     .filter({ hasText: `${fixtureOrigin}/hub-two/` })
     .getByTestId("rsshub-set-default")
     .click()
   assert.equal((await defaultChange).status(), 200)
   const sameVideo = (await accountRequest({ path: `/feeds?id=${video.feedId}` })).json.data
-  assert.notEqual(sameVideo.feed.rsshubInstanceId, alternate.id)
+  assert.equal(sameVideo.feed.rsshubInstanceId, alternate.id)
+
   assert.ok(
     !JSON.stringify(await accountRequest({ path: `/rsshub?id=${alternate.id}` })).includes(
       fixtureKey,

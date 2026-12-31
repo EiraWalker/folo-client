@@ -15,7 +15,12 @@ const namespaces = {
         categories: ["social-media"],
         parameters: { uid: "Bilibili user ID", embed: "Optional embed mode" },
         view: 3,
-        radar: [{ source: ["space.bilibili.com/:uid"], target: "/user/video/:uid" }],
+        radar: [
+          {
+            source: ["space.bilibili.com/:uid", "127.0.0.1/ordinary/creator/:uid"],
+            target: "/user/video/:uid",
+          },
+        ],
       },
     },
   },
@@ -41,6 +46,11 @@ export function fixtureRSSHub(req, res, key) {
   const { pathname, searchParams } = new URL(req.url, "http://fixture.invalid")
   const base = pathname.startsWith("/hub-two/") ? "/hub-two" : "/hub"
   if (pathname === `${base}/`) return res.end("RSSHub fixture ready")
+  if (pathname === "/ordinary/creator/946974") {
+    return res
+      .writeHead(200, { "Content-Type": "text/html" })
+      .end("<!doctype html><title>Fixture creator</title>")
+  }
   if (pathname === "/hub/cover.png") {
     if (searchParams.has("key") || req.headers.authorization || req.headers.cookie) {
       return res.writeHead(400).end()
@@ -91,19 +101,22 @@ export async function subscribeBilibili({
   expect,
   observeResponses = true,
   confirmSubscription,
+  homepage,
 }) {
   await navigate("/discover")
   const input = visible("discover-form-input")
-  await input.fill("https://space.bilibili.com/946974")
+  await input.fill(homepage)
   await visible("discover-form-submit").click()
   const form = page.getByTestId("feed-form").filter({ visible: true }).last()
   const result = page.getByText("Fixture Bilibili Videos", { exact: true }).first()
   const operation = form.or(result).first()
   await expect(operation).toBeVisible({ timeout: 35_000 })
   if (!(await form.isVisible())) {
-    const openPreview = page.getByRole("button", { name: "Fixture Bilibili Videos", exact: true })
-    if (await openPreview.isVisible()) await openPreview.click()
-    else await page.getByRole("button", { name: "Follow", exact: true }).first().click()
+    await page
+      .getByTestId("discover-feed-card")
+      .filter({ hasText: "Fixture Bilibili Videos" })
+      .getByRole("button", { name: "Preview", exact: true })
+      .click()
   }
   await expect(form.getByText(bilibiliTitle, { exact: true }).first()).toBeVisible()
   await form.locator('label[for="feed_view_type.videos"]').click()

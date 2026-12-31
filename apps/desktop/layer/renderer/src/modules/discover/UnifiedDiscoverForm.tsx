@@ -29,7 +29,7 @@ import { isSelfHosted, useLocalCapabilities } from "~/atoms/server-configs"
 import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { useRequireLogin } from "~/hooks/common/useRequireLogin"
 import { followClient } from "~/lib/api-client"
-import { createErrorToaster } from "~/lib/error-parser"
+import { createErrorToaster, getFetchErrorMessage } from "~/lib/error-parser"
 
 import {
   getDiscoverSearchData,
@@ -146,7 +146,8 @@ export function UnifiedDiscoverForm() {
     trigger("keyword")
   }, [trigger, keywordFromSearch])
 
-  const discoverSearchData = useDiscoverSearchData()?.[atomKey.current] || []
+  const storedResults = useDiscoverSearchData()?.[atomKey.current] || []
+  const discoverSearchData = isSelfHosted && !keywordFromSearch.trim() ? [] : storedResults
 
   const mutation = useMutation({
     mutationFn: async ({ keyword, target }: { keyword: string; target: "feeds" | "lists" }) => {
@@ -157,7 +158,7 @@ export function UnifiedDiscoverForm() {
 
       setDiscoverSearchData((prev) => ({
         ...prev,
-        [atomKey.current]: data,
+        [isSelfHosted ? keyword + target : atomKey.current]: data,
       }))
 
       return data
@@ -225,7 +226,9 @@ export function UnifiedDiscoverForm() {
         produce(currentData, (draft) => {
           const sub = (draft[atomKey.current] || []).find((i) => {
             if (item.feed) {
-              return i.feed?.id === item.feed.id
+              return isSelfHosted && !item.feed.id
+                ? i.feed?.url === item.feed.url
+                : i.feed?.id === item.feed.id
             }
             if (item.list) {
               return i.list?.id === item.list.id
@@ -496,7 +499,13 @@ export function UnifiedDiscoverForm() {
       </Form>
 
       <div className="mt-8 w-full max-w-2xl">
-        {(mutation.isSuccess || !!discoverSearchData?.length) && (
+        {isSelfHosted && keywordFromSearch && mutation.error && (
+          <p role="alert" className="text-sm text-red">
+            {getFetchErrorMessage(mutation.error)}
+          </p>
+        )}
+        {((mutation.isSuccess && (!isSelfHosted || !!keywordFromSearch)) ||
+          !!discoverSearchData?.length) && (
           <div className="mb-4 flex items-center gap-2 text-sm text-text-secondary">
             {/* Named after what the search looked for, which the segment may no longer show */}
             {(mutation.variables?.target ?? target) === "lists"

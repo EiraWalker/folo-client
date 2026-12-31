@@ -19,7 +19,7 @@ export function InstanceSelect({
   const list = useAuthQuery(rsshub.list(), { enabled: loggedIn })
   const status = useAuthQuery(rsshub.status(), { enabled: loggedIn })
   const defaultInstance = list.data?.find(
-    (instance) => instance.id === (status.data?.usage?.rsshubId ?? "server"),
+    (instance) => instance.id === status.data?.usage?.rsshubId,
   )
 
   return (
@@ -39,6 +39,11 @@ export function InstanceSelect({
             ? t("rsshub.local.default_with_url", { url: defaultInstance.baseUrl })
             : t("rsshub.local.default")}
         </option>
+        {value && list.isSuccess && !list.data.some((instance) => instance.id === value) && (
+          <option value={value} disabled>
+            {t("rsshub.table.unavailable")}
+          </option>
+        )}
         {list.data?.map((instance) => (
           <option key={instance.id} value={instance.id}>
             {instance.managed

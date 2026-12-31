@@ -403,11 +403,15 @@ interface EditPayload extends ChangePayload {
 const changeFields = ({ ids, changes }: EditPayload, rows: SubscriptionRows) =>
   changeRows(rows, ids, changes)
 
-const editTransaction = defineSubscriptionChange<EditPayload & { isList: boolean }>({
+const editTransaction = defineSubscriptionChange<
+  EditPayload & { isList: boolean; instanceId?: string | null }
+>({
   kind: "subscriptions.edit",
   rebaseSubscriptions: changeFields,
-  send: ({ ids: [id], changes, isList }) =>
-    api().subscriptions.update({ ...changes, ...(isList ? { listId: id } : { feedId: id }) }),
+  send: ({ ids: [id], changes, isList, instanceId }) => {
+    const payload = { ...changes, ...(isList ? { listId: id } : { feedId: id, instanceId }) }
+    return api().subscriptions.update(payload)
+  },
   // It is not followed any more, and the change log says so as well
   isSilentRejection: (error) => error instanceof FollowAPIError && error.status === 404,
 })
@@ -667,17 +671,18 @@ class SubscriptionSyncService {
     await this.fetch(view)
   }
 
-  async edit(subscription: SubscriptionModel) {
+  async edit(subscription: SubscriptionModel, instanceId?: string | null) {
     const id = getSubscriptionStoreId(subscription)
     const current = get().data[id]
     if (!current) return
     const changes = getSubscriptionChanges(current, subscription)
-    if (Object.keys(changes).length === 0) return
+    if (Object.keys(changes).length === 0 && instanceId === undefined) return
 
     await transactionQueue.enqueue(editTransaction, {
       ids: [id],
       changes,
       isList: current.type === "list",
+      instanceId,
       views: [current.view, changes.view ?? current.view],
     })
   }

@@ -8,7 +8,6 @@ import { ErrorComponentType } from "~/components/errors/enum"
 import { useSubViewTitle } from "~/modules/app-layout/subview/hooks"
 import { useHasDiscoverSearchData } from "~/modules/discover/atoms/discover"
 import { DiscoveryContent } from "~/modules/discover/DiscoveryContent"
-import { LocalRSSHubCatalog } from "~/modules/discover/LocalRSSHubCatalog"
 import { UnifiedDiscoverForm } from "~/modules/discover/UnifiedDiscoverForm"
 
 // ============================================================================
@@ -48,18 +47,12 @@ export function Component() {
         </div>
       </Section>
 
-      {isSelfHosted ? (
-        <Section>
-          <LocalRSSHubCatalog />
+      {!isSelfHosted && !hasSearchData && (
+        <Section className="mt-8">
+          <AppErrorBoundary errorType={ErrorComponentType.RSSHubDiscoverError}>
+            <DiscoveryContent />
+          </AppErrorBoundary>
         </Section>
-      ) : (
-        !hasSearchData && (
-          <Section className="mt-8">
-            <AppErrorBoundary errorType={ErrorComponentType.RSSHubDiscoverError}>
-              <DiscoveryContent />
-            </AppErrorBoundary>
-          </Section>
-        )
       )}
     </div>
   )
