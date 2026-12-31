@@ -10,6 +10,7 @@ import type { CSSProperties } from "react"
 import { memo, useCallback, useEffect, useMemo, useRef } from "react"
 import { useResizable } from "react-resizable-layout"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { AIChatPanelStyle, useAIChatPanelStyle, useAIPanelVisibility } from "~/atoms/settings/ai"
 import { getUISettings, setUISetting, useUISettingKey } from "~/atoms/settings/ui"
 import { m } from "~/components/common/Motion"
@@ -46,7 +47,7 @@ const AIEnhancedTimelineLayoutImpl = () => {
   // Compute derived values first
   const showEntryContentOnRight = showEntryDetailsColumn && hasSelectedEntry
   const isFixedPanelStyle = aiPanelStyle === AIChatPanelStyle.Fixed
-  const shouldShowFixedAI = isFixedPanelStyle && isAIPanelVisible
+  const shouldShowFixedAI = !isSelfHosted && isFixedPanelStyle && isAIPanelVisible
   const showEntryContentOnLeft = !showEntryDetailsColumn && hasSelectedEntry
   const shouldRenderRightColumn = showEntryDetailsColumn || shouldShowFixedAI
   const shouldShowEntryBorder = showEntryDetailsColumn || shouldShowFixedAI
@@ -317,7 +318,7 @@ const AIEnhancedTimelineLayoutImpl = () => {
           </div>
         </AppLayoutGridContainerProvider>
       </div>
-      {!shouldShowFixedAI && <AIIndicator />}
+      {!isSelfHosted && !shouldShowFixedAI && <AIIndicator />}
     </div>
   )
 }
