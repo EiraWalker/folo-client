@@ -144,14 +144,14 @@ jobs:
           unzip -q "$artifact/folo-web.zip" -d "$context/web"
           cp packaging/web/Dockerfile packaging/web/default.conf "$context/"
           image="ghcr.io/eirawalker/foloscale-web:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          docker build --platform linux/amd64 --tag "$image" \
+          docker build --platform linux/amd64 --provenance=false --tag "$image" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "io.github.eirawalker.foloscale.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$context"
           container=$(docker run --rm --detach -p 127.0.0.1::80 "$image")
-          trap 'docker stop "$container" >/dev/null' EXIT
+          trap 'status=$?; if (( status != 0 )); then docker logs "$container" >&2 || true; fi; docker stop "$container" >/dev/null || true' EXIT
           origin="http://$(docker port "$container" 80/tcp)"
-          curl -fsS --retry 5 --retry-connrefused "$origin/healthz"
+          curl -fsS --retry 8 --retry-delay 1 --retry-all-errors "$origin/healthz"
           curl -fsS "$origin/timeline/articles" | grep -F 'id="env_injection"' > /dev/null
           cmp "$context/web/index.html" <(curl -fsS "$origin/")
           asset=$(find "$context/web/assets" -type f -name '*.js' -print -quit)
