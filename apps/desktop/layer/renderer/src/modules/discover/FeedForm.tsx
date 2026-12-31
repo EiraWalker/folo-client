@@ -155,6 +155,7 @@ export const FeedForm: Component<{
 
   return (
     <div
+      data-testid="feed-form-container"
       className={cn(
         "flex h-full max-h-[calc(100vh-300px)] flex-col",
         "mx-auto min-h-[420px] w-full max-w-[550px] lg:min-w-[550px]",

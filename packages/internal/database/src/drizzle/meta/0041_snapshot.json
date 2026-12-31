@@ -69,25 +69,17 @@
       "indexes": {
         "idx_ai_chat_messages_chat_id_created_at": {
           "name": "idx_ai_chat_messages_chat_id_created_at",
-          "columns": [
-            "chat_id",
-            "created_at"
-          ],
+          "columns": ["chat_id", "created_at"],
           "isUnique": false
         },
         "idx_ai_chat_messages_status": {
           "name": "idx_ai_chat_messages_status",
-          "columns": [
-            "status"
-          ],
+          "columns": ["status"],
           "isUnique": false
         },
         "idx_ai_chat_messages_chat_id_role": {
           "name": "idx_ai_chat_messages_chat_id_role",
-          "columns": [
-            "chat_id",
-            "role"
-          ],
+          "columns": ["chat_id", "role"],
           "isUnique": false
         }
       },
@@ -96,12 +88,8 @@
           "name": "ai_chat_messages_chat_id_ai_chat_sessions_id_fk",
           "tableFrom": "ai_chat_messages",
           "tableTo": "ai_chat_sessions",
-          "columnsFrom": [
-            "chat_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["chat_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -155,9 +143,7 @@
       "indexes": {
         "idx_ai_chat_sessions_updated_at": {
           "name": "idx_ai_chat_sessions_updated_at",
-          "columns": [
-            "updated_at"
-          ],
+          "columns": ["updated_at"],
           "isUnique": false
         }
       },
@@ -776,10 +762,7 @@
       "indexes": {
         "unq": {
           "name": "unq",
-          "columns": [
-            "entry_id",
-            "language"
-          ],
+          "columns": ["entry_id", "language"],
           "isUnique": true
         }
       },
@@ -854,9 +837,7 @@
       "indexes": {
         "idx_sync_transactions_created_at": {
           "name": "idx_sync_transactions_created_at",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         }
       },
@@ -921,10 +902,7 @@
       "indexes": {
         "translation-unique-index": {
           "name": "translation-unique-index",
-          "columns": [
-            "entry_id",
-            "language"
-          ],
+          "columns": ["entry_id", "language"],
           "isUnique": true
         }
       },

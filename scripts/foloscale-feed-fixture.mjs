@@ -90,6 +90,7 @@ export async function subscribeBilibili({
   visible,
   expect,
   observeResponses = true,
+  confirmSubscription,
 }) {
   await navigate("/discover")
   const input = visible("discover-form-input")
@@ -106,6 +107,7 @@ export async function subscribeBilibili({
   }
   await expect(form.getByText(bilibiliTitle, { exact: true }).first()).toBeVisible()
   await form.locator('label[for="feed_view_type.videos"]').click()
+  await expect(form.locator('input[id="feed_view_type.videos"]')).toBeChecked()
   await form.getByTestId("feed-form-category-input").fill("Fixture video category")
   const submit = visible("feed-form-submit")
   const submitted = observeResponses
@@ -119,13 +121,25 @@ export async function subscribeBilibili({
   await submit.click()
   if (submitted) assert.equal((await submitted).status(), 200)
   await expect(submit).toBeHidden()
-  await navigate("/timeline/videos/all/pending")
+  await confirmSubscription?.()
+  await visible("timeline-tab-videos").click()
+  await expect(page).toHaveURL(/timeline\/videos/)
   const card = page
     .locator("[data-entry-id]")
     .filter({ hasText: bilibiliTitle, visible: true })
     .first()
-  await expect(card).toBeVisible({ timeout: 35_000 })
-  const cover = card.locator("img").filter({ visible: true }).first()
-  await expect.poll(() => cover.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0)
+  try {
+    await expect(card).toBeVisible({ timeout: 35_000 })
+    const cover = card.locator('img[src*="/folo/media/image/"]').filter({ visible: true }).first()
+    await expect.poll(() => cover.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0)
+  } catch (error) {
+    const visibleText = (await page.locator("body").innerText()).slice(0, 1700)
+    throw new Error(
+      `Could not verify the Videos cover on ${new URL(page.url()).hash || new URL(page.url()).pathname}. ${visibleText}`,
+      {
+        cause: error,
+      },
+    )
+  }
   return card
 }

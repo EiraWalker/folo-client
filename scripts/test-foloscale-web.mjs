@@ -465,9 +465,16 @@ try {
   await page.goto(`${first}/discover`, { waitUntil: "domcontentloaded" })
   await input.fill("rsshub://bilibili/user/video/946974")
   await visible("discover-form-submit").click()
-  await visible("rsshub-instance-select").selectOption(alternate.id)
+  const feedForm = visible("feed-form-container")
+  const selectedPreview = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname === "/feeds" && url.searchParams.get("instanceId") === alternate.id
+  })
+  void selectedPreview.catch(() => {})
+  await feedForm.getByTestId("rsshub-instance-select").selectOption(alternate.id)
+  assert.equal((await selectedPreview).status(), 200)
   await expect(
-    page.getByText("Fixture Bilibili Video (second instance)", { exact: true }).first(),
+    feedForm.getByText("Fixture Bilibili Video (second instance)", { exact: true }).first(),
   ).toBeVisible()
   const secondFollow = wait("POST", "/subscriptions")
   await visible("feed-form-submit").click()

@@ -53,7 +53,9 @@ async function attach() {
   browser = undefined
   while (!browser && Date.now() < deadline) {
     try {
-      const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(1000) })
+      const response = await fetch(`${endpoint}/json/version`, {
+        signal: AbortSignal.timeout(1000),
+      })
       if (response.ok) browser = await chromium.connectOverCDP(endpoint, { timeout: 3000 })
     } catch (error) {
       lastError = error

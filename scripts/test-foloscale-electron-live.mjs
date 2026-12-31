@@ -227,7 +227,32 @@ export async function runAcceptance({
       "Electron configured RSSHub and followed 31 RSSHub routes and ordinary RSS in the GUI.",
     )
 
-    await subscribeBilibili({ page: getPage(), navigate, visible, expect, observeResponses: false })
+    const foloscale = async (path) => {
+      const session = (await getBrowser().contexts()[0].cookies(first.origin)).find(
+        ({ name, value }) => name.endsWith("session_token") && value.startsWith("fs_"),
+      )
+      assert.ok(session, "The app must keep its local session")
+      const response = await fetch(`${first.origin}${path}`, {
+        headers: { Cookie: `${session.name}=${session.value}` },
+      })
+      assert.ok(response.ok, `Local FoloScale request failed: ${path} HTTP ${response.status}`)
+      return response.json()
+    }
+    await subscribeBilibili({
+      page: getPage(),
+      navigate,
+      visible,
+      expect,
+      observeResponses: false,
+      confirmSubscription: async () => {
+        const result = await foloscale("/subscriptions?view=3")
+        const subscription = result.data.find(
+          ({ feeds }) => feeds.url === "rsshub://bilibili/user/video/946974",
+        )
+        assert.ok(subscription, "Windows must store the Bilibili subscription in Videos")
+        assert.equal(subscription.category, "Fixture video category")
+      },
+    })
     console.log(
       "Electron resolved the Bilibili homepage and displayed its subscribed cover in Videos.",
     )
@@ -273,9 +298,17 @@ export async function runAcceptance({
     console.log(
       "Electron verified article detail, both read transitions, and the collection in Miniflux.",
     )
+    const verifyPreference = async () => (await foloscale("/settings")).settings.general?.dimRead
+    await getPage().evaluate(() => window.router.showSettings({ tab: "general" }))
+    const fadeRead = getPage().getByRole("switch", { name: "Fade Read Items" })
+    await expect(fadeRead).toHaveAttribute("aria-checked", "false")
+    await fadeRead.click()
+    await expect.poll(verifyPreference).toBe(true)
+    await getPage().keyboard.press("Escape")
     await stop(first.child)
     first = await start(port, "first", fixtureURL)
     assert.deepEqual(await verify(), { starred: true, status: "read" })
+    assert.equal(await verifyPreference(), true)
 
     await getPage().evaluate(async () => {
       localStorage.setItem("fixture-custom-storage", "first")
