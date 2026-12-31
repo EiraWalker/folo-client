@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
 import type { ChildProcess } from "node:child_process"
+import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { createServer } from "node:net"
 import { setTimeout as delay } from "node:timers/promises"
@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises"
 export const binary = process.env.FOLOSCALE_BIN
 export const adminName = "fixture-foloscale-admin"
 export const adminPassword = "fixture-foloscale-admin-only"
-const authorization = "Basic " + Buffer.from(`${adminName}:${adminPassword}`).toString("base64")
+const authorization = `Basic ${Buffer.from(`${adminName}:${adminPassword}`).toString("base64")}`
 
 export async function allocatePort() {
   const reservation = createServer().listen(0, "127.0.0.1")
@@ -36,7 +36,7 @@ export async function native<T>(
 }
 
 export function nativeCredentials(name: string, password: string) {
-  return "Basic " + Buffer.from(`${name}:${password}`).toString("base64")
+  return `Basic ${Buffer.from(`${name}:${password}`).toString("base64")}`
 }
 
 export async function stopMiniflux(child: ChildProcess) {

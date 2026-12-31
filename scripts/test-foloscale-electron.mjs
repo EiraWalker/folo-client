@@ -3,10 +3,10 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { mkdtemp, rm } from "node:fs/promises"
+import { createRequire } from "node:module"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { createRequire } from "node:module"
 import { setTimeout as delay } from "node:timers/promises"
 
 const require = createRequire(new URL("../apps/desktop/package.json", import.meta.url))
@@ -70,6 +70,10 @@ async function attach() {
     (await context.waitForEvent("page", { timeout: 15_000 }))
   await page.waitForLoadState("domcontentloaded")
   await page.waitForURL(/^app:\/\//)
+  // Exercise the desktop layout even when the CI display has a small work area.
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeGreaterThanOrEqual(1200)
+  await expect(page.locator("html")).toHaveAttribute("data-viewport", "desktop")
   await expect
     .poll(() => page.evaluate(() => globalThis.__foloscaleDesktop?.server.api))
     .toBeTruthy()

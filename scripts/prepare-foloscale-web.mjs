@@ -5,7 +5,7 @@ import { join, resolve } from "node:path"
 const directory = resolve(process.argv[2] ?? "apps/desktop/out/web")
 const index = join(directory, "index.html")
 const source = await readFile(index, "utf8")
-const injector = /<script\b[^>]*\bid=["']env_injection["'][^>]*>[\s\S]*?<\/script>/
+const injector = /<script\b[^>]*\sid=["']env_injection["'][^>]*>[\s\S]*?<\/script>/
 const match = injector.exec(source)
 if (!match) throw new Error("The Folo Web build is missing its runtime environment injector.")
 let configured = match[0]
@@ -26,5 +26,5 @@ configured = configured.replace(
 )
 const link =
   '<a id="foloscale-server-settings" href="/folo/connect" style="position:fixed;right:1rem;bottom:1rem;z-index:50;padding:.45rem .7rem;background:Canvas;color:CanvasText;border:1px solid ButtonBorder;border-radius:.45rem;font:13px system-ui">Server settings</a>'
-const updated = source.replace(injector, () => configured).replace("</body>", link + "</body>")
+const updated = source.replace(injector, () => configured).replace("</body>", `${link}</body>`)
 await writeFile(index, updated)

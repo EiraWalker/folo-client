@@ -6,7 +6,10 @@ import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { promisify } from "node:util"
+
 import { join, resolve } from "pathe"
+
+import { fixtureRSSHub, subscribeBilibili } from "./foloscale-feed-fixture.mjs"
 import {
   allocatePort,
   native,
@@ -14,7 +17,6 @@ import {
   startMiniflux,
   stopMiniflux,
 } from "./foloscale-miniflux-fixture.ts"
-import { fixtureRSSHub, subscribeBilibili } from "./foloscale-feed-fixture.mjs"
 
 const [built, executablePath] = process.argv.slice(2)
 if (!built) throw new Error("Supply the extracted Folo Web directory and optionally Chromium")
@@ -35,7 +37,7 @@ async function checkCli(context, origin, email) {
   if (!cli) return
 
   const session = (await context.cookies(origin)).find(({ name }) => name.endsWith("session_token"))
-  assert.match(session?.value ?? "", /^fs_[a-zA-Z0-9_-]{43}$/)
+  assert.match(session?.value ?? "", /^fs_[\w-]{43}$/)
   const home = await mkdtemp(join(tmpdir(), "foloscale-cli-"))
   try {
     const { stdout } = await run(process.execPath, [resolve(cli), "--api-url", origin, "whoami"], {
@@ -410,9 +412,9 @@ try {
   assert.equal(feeds.length, 33)
   for (let i = 1; i <= 31; i++) {
     assert.ok(hits.has(`/hub/browser/item/${i}`))
-    assert.ok(feeds.some((item) => item.feed_url === hub + `browser/item/${i}`))
+    assert.ok(feeds.some((item) => item.feed_url === `${hub}browser/item/${i}`))
   }
-  const nativeFeed = feeds.find((item) => item.feed_url === hub + "browser/item/31")
+  const nativeFeed = feeds.find((item) => item.feed_url === `${hub}browser/item/31`)
   let nativeItems = await native(
     one.origin,
     `/v1/feeds/${nativeFeed.id}/entries`,
@@ -560,7 +562,8 @@ try {
 } catch (error) {
   console.error("Recent local API responses:", JSON.stringify(recent.slice(-28)))
   console.error("Browser errors:", JSON.stringify(pageErrors.slice(-10)))
-  if (page) console.error("Visible text:", (await page.locator("body").innerText()).slice(0, 2300))
+  if (page)
+    console.error("Visible text:", (await page.locator("body").ariaSnapshot()).slice(0, 2300))
   throw error
 } finally {
   await browser?.close()

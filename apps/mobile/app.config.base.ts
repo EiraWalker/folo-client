@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto"
-import { selfHostedEnv } from "../../packages/internal/shared/src/env.rn"
+
 import type { ConfigContext, ExpoConfig } from "expo/config"
 import { resolve } from "pathe"
+
+import { selfHostedEnv } from "../../packages/internal/shared/src/env.rn"
 
 const PKG = require("./package.json") as typeof import("./package.json")
 
@@ -80,14 +82,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (
     selfHostedEnv &&
     (!identifier ||
-      !/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(identifier) ||
+      !/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$/.test(identifier) ||
       identifier === "is.follow")
   ) {
     throw new Error("Set FOLOSCALE_MOBILE_ID to a separate reverse-DNS app identifier")
   }
   const scope = selfHostedEnv
     ? createHash("sha256")
-        .update(selfHostedEnv.API_URL + "\n" + selfHostedEnv.WEB_URL)
+        .update(`${selfHostedEnv.API_URL}\n${selfHostedEnv.WEB_URL}`)
         .digest("hex")
         .slice(0, 12)
     : null

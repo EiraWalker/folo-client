@@ -32,7 +32,7 @@ export function normalizeServer(input: FoloScaleServer): FoloScaleServer {
   if (
     [api, web].some((address) => {
       const { hostname } = new URL(address)
-      return /(^|\.)(folo\.is|follow\.is|follow\.rssnext\.io)$/.test(hostname)
+      return /(?:^|\.)(?:folo\.is|follow\.is|follow\.rssnext\.io)$/.test(hostname)
     })
   ) {
     throw new Error("Use Restore official servers to connect to Folo")
@@ -136,7 +136,7 @@ export async function switchServer(input: FoloScaleServer | null) {
     setTimeout(() => {
       const args = process.argv
         .slice(1)
-        .filter((arg) => !/^(folo|follow|foloscale):\/\//i.test(arg))
+        .filter((arg) => !/^(?:folo|follow|foloscale):\/\//i.test(arg))
       app.relaunch({ args })
       app.quit()
     }, 100)

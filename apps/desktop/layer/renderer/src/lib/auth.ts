@@ -5,7 +5,6 @@ import { env } from "@follow/shared/env.desktop"
 import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { APP_LANGUAGE_HEADER, createDesktopAPIHeaders } from "@follow/utils/headers"
 import PKG from "@pkg"
-
 import { toast } from "sonner"
 
 import { getGeneralSettings } from "~/atoms/settings/general"

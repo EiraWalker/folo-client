@@ -133,7 +133,7 @@ export async function subscribeBilibili({
     const cover = card.locator('img[src*="/folo/media/image/"]').filter({ visible: true }).first()
     await expect.poll(() => cover.evaluate((node) => node.naturalWidth)).toBeGreaterThan(0)
   } catch (error) {
-    const visibleText = (await page.locator("body").innerText()).slice(0, 1700)
+    const visibleText = (await page.locator("body").ariaSnapshot()).slice(0, 1700)
     throw new Error(
       `Could not verify the Videos cover on ${new URL(page.url()).hash || new URL(page.url()).pathname}. ${visibleText}`,
       {
