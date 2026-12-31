@@ -1,10 +1,9 @@
-name: FoloScale Web and Windows
+name: FoloScale Windows login hotfix
 
 on:
   workflow_dispatch:
   push:
-    branches: [foloscale/windows-package]
-    tags: ["foloscale-build-v*"]
+    branches: [foloscale/windows-auth-hotfix]
 
 permissions:
   contents: read
@@ -15,7 +14,7 @@ concurrency:
 
 env:
   NODE_OPTIONS: --max-old-space-size=4096
-  FOLOSCALE_MINIFLUX_SHA: 7a86bf927c357324514bf044443532f232d429b7
+  FOLOSCALE_CLIENT_SHA: eb7b56fa189f97d9415c66e33f8dcaca1bf2e1ae
 
 jobs:
   windows:
@@ -27,7 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.FOLOSCALE_CLIENT_SHA }}
           persist-credentials: false
+      - name: Verify the hotfix source revision
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:FOLOSCALE_CLIENT_SHA) { throw 'Wrong client source revision' }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -41,6 +45,8 @@ jobs:
           pnpm --filter @follow/electron-main build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm --filter @follow/web typecheck
+      - name: Verify saved API startup and auth origin isolation
+        run: pnpm --filter @follow/electron-main exec vitest run src/index.test.ts
       - name: Build and package with Electron Forge
         working-directory: apps/desktop
         run: |
@@ -55,18 +61,33 @@ jobs:
           if ($files.Count -ne 1) { throw "Expected one Squirrel x64 installer, found $($files.Count)" }
           New-Item -ItemType Directory -Path build-artifacts | Out-Null
           Copy-Item $files[0].FullName build-artifacts/FoloScale-Windows-x64-Setup.exe
+      - name: Install the x64 executable on Windows
+        shell: pwsh
+        run: |
+          $installer = (Resolve-Path build-artifacts/FoloScale-Windows-x64-Setup.exe).Path
+          if ((Get-AuthenticodeSignature $installer).Status -ne 'NotSigned') { throw 'Unexpected installer signature' }
+          $install = Start-Process -FilePath $installer -ArgumentList '--silent' -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Squirrel installer exited with $($install.ExitCode)" }
+          $app = @(Get-ChildItem "$env:LOCALAPPDATA/FoloScale/app-*/FoloScale.exe")
+          if ($app.Count -ne 1) { throw "Expected one installed FoloScale.exe, found $($app.Count)" }
+          Stop-Process -Name FoloScale -ErrorAction SilentlyContinue
+          "FOLOSCALE_INSTALLED_EXE=$($app[0].FullName)" | Add-Content $env:GITHUB_ENV
+      - name: Smoke-test the installed app launch
+        run: node scripts/test-foloscale-electron.mjs
       - name: Record the installer checksum and commits
         shell: pwsh
         run: |
           $hash = (Get-FileHash build-artifacts/FoloScale-Windows-x64-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  FoloScale-Windows-x64-Setup.exe" | Tee-Object -FilePath build-artifacts/SHA256SUMS | Add-Content $env:GITHUB_STEP_SUMMARY
-          $env:GITHUB_SHA | Set-Content build-artifacts/COMMIT
-          $env:FOLOSCALE_MINIFLUX_SHA | Set-Content build-artifacts/MINIFLUX_COMMIT
+          $checksum = "$hash  FoloScale-Windows-x64-Setup.exe"
+          $checksum | Set-Content build-artifacts/SHA256SUMS
+          $checksum | Add-Content $env:GITHUB_STEP_SUMMARY
+          Write-Output $checksum
+          $env:FOLOSCALE_CLIENT_SHA | Set-Content build-artifacts/COMMIT
           Copy-Item LICENSE build-artifacts/LICENSE
-          "FoloScale is a modified version of Folo. Corresponding source and build instructions: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA" | Set-Content build-artifacts/SOURCE.txt
+          "FoloScale is a modified version of Folo. Corresponding source and build instructions: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:FOLOSCALE_CLIENT_SHA" | Set-Content build-artifacts/SOURCE.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: folo-windows-x64
+          name: folo-windows-x64-login-hotfix-eb7b56fa1
           path: build-artifacts/
           if-no-files-found: error
           retention-days: 90
