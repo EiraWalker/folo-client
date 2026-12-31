@@ -322,6 +322,54 @@ describe("desktop spotlight setting sync", () => {
     expect(settingsUpdateMock).not.toHaveBeenCalled()
   })
 
+  test("self-hosted settings prefer the version over equal timestamps", async () => {
+    serverMode.local = true
+    const updatedAt = "2024-06-01T00:00:00.000Z"
+    const update = (version: number, dimRead: boolean) =>
+      settingSyncQueue.applyRemoteChange(
+        settingAction("general", { payload: { dimRead }, updatedAt, version }),
+      )
+
+    await update(1, false)
+    await update(2, true)
+    await update(1, false)
+    expect(getGeneralSettings().dimRead).toBe(true)
+  })
+
+  test("a self-hosted conflict retries just the queued edit at the current version", async () => {
+    vi.useFakeTimers()
+    serverMode.local = true
+    const updatedAt = "2024-06-01T00:00:00.000Z"
+    await settingSyncQueue.init()
+    await settingSyncQueue.applyRemoteChange(
+      settingAction("general", { payload: { dimRead: false }, updatedAt, version: 1 }),
+    )
+
+    settingsUpdateMock.mockRejectedValueOnce(new FollowAPIError("conflict", 409))
+    settingsGetMock
+      .mockResolvedValueOnce({
+        code: 0,
+        settings: { general: { unreadOnly: true } },
+        updated: { general: updatedAt },
+        versions: { general: 2 },
+      })
+      .mockResolvedValueOnce({
+        code: 0,
+        settings: { general: { unreadOnly: true, dimRead: true } },
+        updated: { general: updatedAt },
+        versions: { general: 3 },
+      })
+    setGeneralSetting("dimRead", true)
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(settingsUpdateMock.mock.calls).toEqual([
+      [{ tab: "general", expectedVersion: 1, dimRead: true }],
+      [{ tab: "general", expectedVersion: 2, dimRead: true }],
+    ])
+    expect(getGeneralSettings()).toMatchObject({ unreadOnly: true, dimRead: true })
+    expect(settingSyncQueue.queue).toEqual([])
+  })
+
   test("syncLocal hydrates spotlight rules from remote appearance settings", async () => {
     const rule = createRule()
     settingsPrefetchMock.mockResolvedValue({

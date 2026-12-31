@@ -53,23 +53,20 @@ export const toggleEntryReadability = async ({ id, url }: { id: string; url: str
       [id]: ReadabilityStatus.WAITING,
     })
     try {
-      await entrySyncServices.fetchEntryReadabilityContent(
-        id,
-        isSelfHosted
-          ? undefined
-          : async () => {
-              const res = await ipcServices?.reader.readability({ url })
-              return res?.content
-            },
-      )
-
-      setReadabilityStatus({
-        [id]: ReadabilityStatus.SUCCESS,
-      })
+      let result = ReadabilityStatus.SUCCESS
+      if (isSelfHosted) {
+        await entrySyncServices.fetchEntryReadabilityContent(id, undefined, () => {
+          result = ReadabilityStatus.FEED_FALLBACK
+        })
+      } else {
+        await entrySyncServices.fetchEntryReadabilityContent(id, async () => {
+          const res = await ipcServices?.reader.readability({ url })
+          return res?.content
+        })
+      }
+      setReadabilityStatus({ [id]: result })
     } catch {
-      setReadabilityStatus({
-        [id]: ReadabilityStatus.FAILURE,
-      })
+      setReadabilityStatus({ [id]: ReadabilityStatus.FAILURE })
     }
   } else {
     setReadabilityStatus({

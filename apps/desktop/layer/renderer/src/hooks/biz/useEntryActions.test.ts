@@ -4,8 +4,24 @@ import { getReadabilityStatus, ReadabilityStatus, setReadabilityStatus } from "~
 
 import { toggleEntryReadability } from "./useEntryActions"
 
-const { fetchEntryReadabilityContentMock } = vi.hoisted(() => ({
-  fetchEntryReadabilityContentMock: vi.fn(() => Promise.resolve()),
+const { fetchEntryReadabilityContentMock, serverMode } = vi.hoisted(() => ({
+  fetchEntryReadabilityContentMock: vi
+    .fn<
+      (
+        id: string,
+        fallback?: () => Promise<string | null | undefined>,
+        onFeedFallback?: () => void,
+      ) => Promise<void>
+    >()
+    .mockResolvedValue(undefined),
+  serverMode: { selfHosted: false },
+}))
+
+vi.mock("~/atoms/server-configs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/atoms/server-configs")>()),
+  get isSelfHosted() {
+    return serverMode.selfHosted
+  },
 }))
 
 vi.mock("@follow/store/entry/store", () => ({
@@ -20,7 +36,8 @@ vi.mock("~/lib/auth", () => ({}))
 describe("toggleEntryReadability", () => {
   afterEach(() => {
     setReadabilityStatus({ "entry-1": ReadabilityStatus.INITIAL })
-    vi.clearAllMocks()
+    serverMode.selfHosted = false
+    fetchEntryReadabilityContentMock.mockReset().mockResolvedValue(undefined)
   })
 
   it("fetches the readable content of the entry page", async () => {
@@ -28,6 +45,26 @@ describe("toggleEntryReadability", () => {
 
     expect(fetchEntryReadabilityContentMock).toHaveBeenCalledWith("entry-1", expect.any(Function))
     expect(getReadabilityStatus()["entry-1"]).toBe(ReadabilityStatus.SUCCESS)
+  })
+
+  it("shows the feed fallback when the local server cannot extract the article", async () => {
+    serverMode.selfHosted = true
+    fetchEntryReadabilityContentMock.mockImplementationOnce(
+      async (_id, _fallback, onFeedFallback) => {
+        onFeedFallback?.()
+      },
+    )
+
+    await toggleEntryReadability({ id: "entry-1", url: "https://example.com/post" })
+
+    expect(fetchEntryReadabilityContentMock).toHaveBeenCalledWith(
+      "entry-1",
+      undefined,
+      expect.any(Function),
+    )
+    expect(getReadabilityStatus()["entry-1"]).toBe(ReadabilityStatus.FEED_FALLBACK)
+    await toggleEntryReadability({ id: "entry-1", url: "https://example.com/post" })
+    expect(getReadabilityStatus()["entry-1"]).toBe(ReadabilityStatus.INITIAL)
   })
 
   it("leaves the onboarding entries alone", async () => {

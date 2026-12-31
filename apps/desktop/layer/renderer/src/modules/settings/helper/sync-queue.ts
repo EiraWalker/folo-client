@@ -13,7 +13,6 @@ import { tracker } from "@follow/tracker"
 import { EventBus } from "@follow/utils/event-bus"
 import { getStorageNS } from "@follow/utils/ns"
 import { isEmptyObject, sleep } from "@follow/utils/utils"
-import type { SettingsTab } from "@follow-app/client-sdk"
 import { FollowAPIError } from "@follow-app/client-sdk"
 import { isEqual } from "es-toolkit"
 import type { PrimitiveAtom } from "jotai"
@@ -59,6 +58,7 @@ export interface RemoteSettingsResponse {
   code: 0
   settings: Record<string, Record<string, unknown>>
   updated: Record<string, string>
+  versions?: Partial<Record<string, number>>
 }
 
 const pickSyncPayload = <T extends object>(payload: T, keys: readonly (keyof T | string)[]) => {
@@ -260,17 +260,22 @@ const payloadFromRemote = (
   }
 }
 
-const isUnauthorizedError = (error: unknown) => {
+const hasStatus = (error: unknown, status: number) => {
   if (error instanceof FollowAPIError) {
-    return error.status === 401
+    return error.status === status
   }
 
   if (error && typeof error === "object" && "status" in error) {
-    return Number((error as { status?: unknown }).status) === 401
+    return Number((error as { status?: unknown }).status) === status
   }
 
   return false
 }
+
+const isUnauthorizedError = (error: unknown) => hasStatus(error, 401)
+
+const settingVersion = (version: unknown) =>
+  typeof version === "number" && Number.isSafeInteger(version) && version >= 0 ? version : undefined
 
 export type SettingSyncTab = SettingDomain
 export interface SettingSyncQueueItem<T extends SettingSyncTab = SettingSyncTab> {
@@ -293,6 +298,7 @@ class SettingSyncQueue {
   queue: SettingSyncQueueItem[] = []
   private ownerUserId: string | null = null
   private appliedRemoteTimes = new Map<RemoteSettingsTab, number>()
+  private appliedRemoteVersions = new Map<RemoteSettingsTab, number>()
 
   private getCurrentUserId() {
     return whoami()?.id ?? null
@@ -307,7 +313,7 @@ class SettingSyncQueue {
     if (this.ownerUserId !== currentUserId) {
       this.ownerUserId = currentUserId
       this.queue = []
-      this.appliedRemoteTimes.clear()
+      this.clearAppliedRemoteState()
     }
   }
 
@@ -376,7 +382,7 @@ class SettingSyncQueue {
     this.retryAttempts = 0
     this.queue = []
     this.ownerUserId = null
-    this.appliedRemoteTimes.clear()
+    this.clearAppliedRemoteState()
   }
 
   /**
@@ -486,6 +492,41 @@ class SettingSyncQueue {
 
   private async fetchFreshRemoteSettings() {
     return followClient.api.settings.get() as Promise<RemoteSettingsResponse>
+  }
+
+  private async sendRemotePatch(
+    tab: RemoteSettingsTab,
+    payload: Record<string, unknown>,
+    options: { expectedVersion?: number; retryConflict?: boolean } = {},
+  ) {
+    const send = (expectedVersion?: number) =>
+      followClient.api.settings.update({
+        tab,
+        ...payload,
+        ...(expectedVersion === undefined ? {} : { expectedVersion }),
+      })
+    if (!isFoloScale()) return send()
+
+    const owner = this.getCurrentUserId()
+    let expectedVersion = options.expectedVersion ?? this.appliedRemoteVersions.get(tab)
+    if (expectedVersion === undefined) {
+      const remote = await this.fetchSettingRemote()
+      if (remote.versions) expectedVersion = settingVersion(remote.versions[tab]) ?? 0
+    }
+    if (!owner || owner !== this.getCurrentUserId()) return
+
+    try {
+      return await send(expectedVersion)
+    } catch (error) {
+      if (!options.retryConflict || !hasStatus(error, 409)) throw error
+
+      // Retry just the edited keys against the current version. The server
+      // merges them into the latest tab, preserving other devices' edits.
+      const current = await this.fetchFreshRemoteSettings()
+      if (!current.versions) throw error
+      if (owner !== this.getCurrentUserId()) return
+      return send(settingVersion(current.versions[tab]) ?? 0)
+    }
   }
 
   async enqueue<T extends SettingSyncTab>(tab: T, payload: Partial<SettingMapping[T]>) {
@@ -625,20 +666,15 @@ class SettingSyncQueue {
         continue
       }
 
-      const promise = followClient.api.settings
-        .update({
-          tab: remoteTab as SettingsTab,
-          ...json,
-        })
-        .then(() => {
-          // remove from queue
-          for (const item of referenceMap[remoteTab] ?? []) {
-            const index = this.queue.indexOf(item)
-            if (index !== -1) {
-              this.queue.splice(index, 1)
-            }
+      const promise = this.sendRemotePatch(remoteTab, json, { retryConflict: true }).then(() => {
+        // remove from queue
+        for (const item of referenceMap[remoteTab] ?? []) {
+          const index = this.queue.indexOf(item)
+          if (index !== -1) {
+            this.queue.splice(index, 1)
           }
-        })
+        }
+      })
       // A tab that failed stays queued and is sent again by the retry
       promises.push(promise)
     }
@@ -646,7 +682,7 @@ class SettingSyncQueue {
     try {
       await Promise.all(promises)
       this.retryAttempts = 0
-      if (isFoloScale() && promises.length) await this.syncLocal()
+      if (isFoloScale() && promises.length) await this.syncLocal({ fresh: true })
       return true
     } catch (error) {
       if (isUnauthorizedError(error)) {
@@ -660,19 +696,11 @@ class SettingSyncQueue {
     }
   }
 
-  private replaceAllRemote() {
+  private replaceAllRemote(expectedVersion?: number) {
     return Promise.all([
-      followClient.api.settings.update({
-        tab: "appearance",
-        ...buildFullLocalAppearancePayload(),
-      }),
-      followClient.api.settings.update({
-        tab: "general",
-        ...getLocalPayloadForRemoteTab("general"),
-      }),
-      ...(isFoloScale()
-        ? []
-        : [followClient.api.settings.update({ tab: "ai", ...getLocalPayloadForRemoteTab("ai") })]),
+      this.sendRemotePatch("appearance", buildFullLocalAppearancePayload(), { expectedVersion }),
+      this.sendRemotePatch("general", getLocalPayloadForRemoteTab("general"), { expectedVersion }),
+      ...(isFoloScale() ? [] : [this.sendRemotePatch("ai", getLocalPayloadForRemoteTab("ai"))]),
     ])
   }
 
@@ -702,10 +730,7 @@ class SettingSyncQueue {
               )
             : getLocalPayloadForRemoteTab(remoteTab)
 
-        return followClient.api.settings.update({
-          tab: remoteTab as SettingsTab,
-          ...payload,
-        })
+        return this.sendRemotePatch(remoteTab, payload)
       })
 
       return this.chain
@@ -727,7 +752,7 @@ class SettingSyncQueue {
           return
         }
 
-        await this.replaceAllRemote()
+        await this.replaceAllRemote(isFoloScale() ? 0 : undefined)
       } catch (error) {
         if (isUnauthorizedError(error)) {
           this.queue = []
@@ -795,19 +820,21 @@ class SettingSyncQueue {
       const remoteSettingPayload = remoteSettings.settings[remoteTab]
       const updated = remoteSettings.updated[remoteTab]
 
-      if (!updated) {
+      if (!remoteSettingPayload || !updated) {
         continue
       }
 
       const remoteUpdatedDate = new Date(updated).getTime()
       if (isFoloScale()) {
+        const version = settingVersion(remoteSettings.versions?.[remoteTab])
         if (
           !Number.isFinite(remoteUpdatedDate) ||
-          this.hasAppliedRemoteTime(remoteTab, remoteUpdatedDate)
+          this.hasAppliedRemoteSetting(remoteTab, remoteUpdatedDate, version)
         ) {
           continue
         }
         this.appliedRemoteTimes.set(remoteTab, remoteUpdatedDate)
+        if (version !== undefined) this.appliedRemoteVersions.set(remoteTab, version)
       }
 
       for (const domain of remoteTabToDomainMap[remoteTab] ?? []) {
@@ -829,7 +856,15 @@ class SettingSyncQueue {
     }
   }
 
-  private hasAppliedRemoteTime(tab: RemoteSettingsTab, timestamp: number) {
+  private clearAppliedRemoteState() {
+    this.appliedRemoteTimes.clear()
+    this.appliedRemoteVersions.clear()
+  }
+
+  private hasAppliedRemoteSetting(tab: RemoteSettingsTab, timestamp: number, version?: number) {
+    const appliedVersion = this.appliedRemoteVersions.get(tab)
+    if (version !== undefined) return appliedVersion !== undefined && version <= appliedVersion
+    if (appliedVersion !== undefined) return true
     return timestamp <= (this.appliedRemoteTimes.get(tab) ?? Number.NEGATIVE_INFINITY)
   }
 
@@ -842,7 +877,11 @@ class SettingSyncQueue {
     if (action.action !== "U" || !action.modelId) return
     const tab = action.modelId as RemoteSettingsTab
     if (isFoloScale() && tab === "ai") return
-    const data = action.data as { payload?: Record<string, unknown>; updatedAt?: string } | null
+    const data = action.data as {
+      payload?: Record<string, unknown>
+      updatedAt?: string
+      version?: number
+    } | null
     if (!data?.updatedAt) return
 
     this.uploadLocalSettingsOnce()
@@ -855,11 +894,14 @@ class SettingSyncQueue {
     }
 
     const { payload, updatedAt } = data
-    if (isFoloScale() && this.hasAppliedRemoteTime(tab, Date.parse(updatedAt))) return
+    const version = settingVersion(data.version)
+    if (isFoloScale() && this.hasAppliedRemoteSetting(tab, Date.parse(updatedAt), version)) return
+    const versions = version === undefined ? undefined : { [tab]: version }
     this.applyRemoteSettings({
       code: 0,
       settings: { [tab]: payload },
       updated: { [tab]: updatedAt },
+      versions,
     })
     // Keep the cached `/settings` response in step for the settings dialog.
     queryClient.setQueryData<RemoteSettingsResponse>(settings.get().key, (current) =>
@@ -868,19 +910,23 @@ class SettingSyncQueue {
             ...current,
             settings: { ...current.settings, [tab]: payload },
             updated: { ...current.updated, [tab]: updatedAt },
+            ...(versions && { versions: { ...current.versions, ...versions } }),
           }
         : current,
     )
   }
 
   /** The sync engine requests errors so it only records successful snapshots. */
-  async syncLocal(options?: { rethrow?: boolean; resetRemoteTimes?: boolean }) {
+  async syncLocal(options?: { rethrow?: boolean; resetRemoteTimes?: boolean; fresh?: boolean }) {
     const currentUserId = this.getCurrentUserId()
     if (!currentUserId) return
 
     this.bindQueueOwner(currentUserId)
 
-    const remoteSettings = await this.fetchSettingRemote().catch((error) => {
+    const remoteRequest = options?.fresh
+      ? this.fetchFreshRemoteSettings()
+      : this.fetchSettingRemote()
+    const remoteSettings = await remoteRequest.catch((error) => {
       if (isUnauthorizedError(error)) {
         this.queue = []
         this.ownerUserId = currentUserId
@@ -894,7 +940,7 @@ class SettingSyncQueue {
 
     if (!remoteSettings) return
 
-    if (options?.resetRemoteTimes) this.appliedRemoteTimes.clear()
+    if (options?.resetRemoteTimes) this.clearAppliedRemoteState()
     this.applyRemoteSettings(remoteSettings)
   }
 }

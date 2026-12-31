@@ -3,6 +3,7 @@ import { FeedViewType } from "@follow/constants"
 import { useEntryReadHistory } from "@follow/store/entry/hooks"
 import { useWhoami } from "@follow/store/user/hooks"
 
+import { isSelfHosted } from "~/atoms/server-configs"
 import { getRouteParams } from "~/hooks/biz/useRouteParams"
 import { useAppLayoutGridContainerWidth } from "~/providers/app-grid-layout-container-provider"
 
@@ -28,7 +29,7 @@ const getLimit = (width: number): number => {
 
 export const EntryReadHistory: Component<{ entryId: string }> = ({ entryId }) => {
   const me = useWhoami()
-  const data = useEntryReadHistory(entryId)
+  const data = useEntryReadHistory(entryId, 20, !isSelfHosted)
   const entryHistory = data?.entryReadHistories
 
   const totalCount = data?.total || 0
@@ -37,7 +38,7 @@ export const EntryReadHistory: Component<{ entryId: string }> = ({ entryId }) =>
 
   const LIMIT = getLimit(appGirdContainerWidth)
 
-  if (!entryHistory) return null
+  if (isSelfHosted || !entryHistory) return null
   if (!me) return null
 
   const displayUsers = entryHistory.userIds.filter((id) => id !== me?.id).slice(0, LIMIT)

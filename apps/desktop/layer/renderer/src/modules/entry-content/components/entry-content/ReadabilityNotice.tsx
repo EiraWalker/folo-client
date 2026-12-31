@@ -4,10 +4,10 @@ import { useEntry } from "@follow/store/entry/hooks"
 import { useTranslation } from "react-i18next"
 
 import {
+  isInReadability,
   ReadabilityStatus,
   setReadabilityStatus,
   useEntryInReadabilityStatus,
-  useEntryIsInReadability,
 } from "~/atoms/readability"
 import { isSelfHosted } from "~/atoms/server-configs"
 
@@ -15,19 +15,24 @@ export const ReadabilityNotice = ({ entryId }: { entryId: string }) => {
   const { t } = useTranslation()
   const { t: T } = useTranslation("common")
   const result = useEntry(entryId, (state) => state.readabilityContent)
-  const isInReadability = useEntryIsInReadability(entryId)
   const status = useEntryInReadabilityStatus(entryId)
+  const isFeedFallback = status === ReadabilityStatus.FEED_FALLBACK
 
-  if (!isInReadability || (isSelfHosted && result)) {
+  if (!isInReadability(status) || (isSelfHosted && result && !isFeedFallback)) {
     return null
   }
 
   return (
     <div className="grow">
-      {result ? (
-        <p className="mb-4 flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50/30 p-3 text-sm text-blue-700 shadow-sm dark:border-blue-800/30 dark:bg-blue-900/10 dark:text-blue-300">
+      {result || isFeedFallback ? (
+        <p
+          className="mb-4 flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50/30 p-3 text-sm text-blue-700 shadow-sm dark:border-blue-800/30 dark:bg-blue-900/10 dark:text-blue-300"
+          role={isFeedFallback ? "status" : undefined}
+        >
           <i className="i-mgc-information-cute-re self-baseline text-lg" />
-          {t("entry_content.readability_notice")}
+          {isFeedFallback
+            ? t("entry_content.readability_feed_fallback")
+            : t("entry_content.readability_notice")}
         </p>
       ) : (
         <>

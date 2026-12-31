@@ -172,11 +172,12 @@ try {
       if (!(await loginInput.or(provider).first().isVisible())) throw error
     }
   }
-  if (!(await loginInput.isVisible())) {
+  if (!(await loginInput.isVisible()) && (await provider.isVisible())) {
     await provider.click()
     if (await visible("register-email-input").isVisible())
       await visible("register-switch-login").click()
   }
+  await expect(loginInput).toBeVisible()
   await loginInput.fill(email)
   await visible("login-password-input").fill(password)
   const signedIn = wait("POST", "/better-auth/sign-in/email")
@@ -267,6 +268,12 @@ try {
   const entryTitle = "Browser Article 31"
   const row = page.locator("[data-entry-id]").filter({ hasText: entryTitle, visible: true }).first()
   await expect(row).toBeVisible({ timeout: 55_000 })
+  const otherEntryId = await page
+    .locator("[data-entry-id]")
+    .filter({ hasText: "Browser Article 30", visible: true })
+    .first()
+    .getAttribute("data-entry-id")
+  assert.ok(otherEntryId)
   const secondDevice = await browser.newContext({
     locale: "en-US",
     serviceWorkers: "block",
@@ -277,9 +284,19 @@ try {
   )
   const otherPage = await secondDevice.newPage()
   const other = (name) => otherPage.getByTestId(name).filter({ visible: true }).last()
-  await otherPage.goto(`${first}/timeline/articles/all/pending`, { waitUntil: "domcontentloaded" })
+  await otherPage.goto(`${first}/timeline/articles/all/${otherEntryId}`, {
+    waitUntil: "domcontentloaded",
+  })
   await expect(other("login-email-input").or(other("login-button")).first()).toBeVisible()
-  if (!(await other("login-email-input").isVisible())) await other("login-button").click()
+  if (
+    !(await other("login-email-input").isVisible()) &&
+    (await other("login-button").isVisible())
+  ) {
+    await other("login-button")
+      .click({ timeout: 3000 })
+      .catch(() => {})
+  }
+  await expect(other("login-email-input")).toBeVisible()
   await other("login-email-input").fill(email)
   await other("login-password-input").fill(password)
   await other("login-submit").click()
@@ -287,36 +304,12 @@ try {
     .locator("[data-entry-id]")
     .filter({ hasText: entryTitle, visible: true })
     .first()
-  await expect(otherRow).toHaveAttribute("data-read", "false")
-  const originalCursor = await otherPage.evaluate(() =>
-    fetch("/sync/state")
-      .then((result) => result.json())
-      .then(({ data }) => data.lastSyncId),
-  )
-  await secondDevice.setOffline(true)
+  await expect(otherRow).toBeVisible()
   await row.locator("a[href]").first().click()
   await expect(visible("entry-render")).toContainText(
     "Fixture article rendered by the upstream Folo app.",
   )
   await expect(row).toHaveAttribute("data-read", "true")
-  const toggle = visible("command-action-entry-read")
-  const unread = wait("DELETE", "/reads")
-  await toggle.click()
-  assert.equal((await unread).status(), 200)
-  await expect(row).toHaveAttribute("data-read", "false")
-  const mark = wait("POST", "/reads")
-  await toggle.click()
-  assert.equal((await mark).status(), 200)
-  await expect(row).toHaveAttribute("data-read", "true")
-  const star = wait("POST", "/collections")
-  await page
-    .getByTestId(/command-action-entry-(star|collection)/)
-    .filter({ visible: true })
-    .last()
-    .click()
-  assert.equal((await star).status(), 200)
-  await expect(otherRow).toHaveAttribute("data-read", "false")
-  await secondDevice.setOffline(false)
   const focusOtherPage = () => otherPage.evaluate(() => window.dispatchEvent(new Event("focus")))
   await expect
     .poll(
@@ -327,6 +320,39 @@ try {
       { timeout: 65_000, intervals: [500, 1000, 1500] },
     )
     .toBe("true")
+  const originalCursor = await otherPage.evaluate(() =>
+    fetch("/sync/state")
+      .then((result) => result.json())
+      .then(({ data }) => data.lastSyncId),
+  )
+  await secondDevice.setOffline(true)
+  const toggle = visible("command-action-entry-read")
+  const unread = wait("DELETE", "/reads")
+  await toggle.click()
+  assert.equal((await unread).status(), 200)
+  await expect(row).toHaveAttribute("data-read", "false")
+  const star = wait("POST", "/collections")
+  await page
+    .getByTestId(/command-action-entry-(star|collection)/)
+    .filter({ visible: true })
+    .last()
+    .click()
+  assert.equal((await star).status(), 200)
+  await expect(otherRow).toHaveAttribute("data-read", "true")
+  await secondDevice.setOffline(false)
+  await expect
+    .poll(
+      async () => {
+        await focusOtherPage()
+        return otherRow.getAttribute("data-read")
+      },
+      { timeout: 65_000, intervals: [500, 1000, 1500] },
+    )
+    .toBe("false")
+  const mark = wait("POST", "/reads")
+  await toggle.click()
+  assert.equal((await mark).status(), 200)
+  await expect(row).toHaveAttribute("data-read", "true")
   const delta = await otherPage.evaluate(
     (cursor) =>
       fetch(`/sync/delta?lastSyncId=${cursor}&limit=4`)
@@ -344,7 +370,19 @@ try {
   await expect(fadeRead).toHaveAttribute("aria-checked", "false")
   const updatedSettings = wait("PATCH", "/settings/general")
   await fadeRead.click()
-  assert.equal((await updatedSettings).status(), 200)
+  const savedSettings = await updatedSettings
+  assert.equal(savedSettings.status(), 200)
+  const { version } = await savedSettings.json()
+  assert.ok(Number.isInteger(version) && version > 0)
+  const conflictingSetting = await otherPage.evaluate(async (expectedVersion) => {
+    const response = await fetch("/settings/general", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dimRead: false, expectedVersion }),
+    })
+    return response.status
+  }, version - 1)
+  assert.equal(conflictingSetting, 409)
   await otherPage.evaluate(() => {
     window.router.showSettings({ tab: "general" })
     window.dispatchEvent(new Event("focus"))

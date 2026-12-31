@@ -627,6 +627,7 @@ class EntrySyncServices {
   async fetchEntryReadabilityContent(
     entryId: EntryId,
     fallBack?: () => Promise<string | null | undefined>,
+    onFeedFallback?: () => void,
   ) {
     const entry = getEntry(entryId)
     if (!entry?.url) return entry
@@ -644,6 +645,15 @@ class EntrySyncServices {
       const { data: contentByFetch } = await api().entries.readability({
         id: entryId,
       })
+      if (
+        onFeedFallback &&
+        contentByFetch &&
+        "source" in contentByFetch &&
+        contentByFetch.source === "feed"
+      ) {
+        onFeedFallback()
+        return entry
+      }
       readabilityContent = contentByFetch?.content || null
     } catch (error) {
       if (fallBack) {

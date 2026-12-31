@@ -15,7 +15,7 @@ concurrency:
 
 env:
   NODE_OPTIONS: --max-old-space-size=4096
-  FOLOSCALE_MINIFLUX_SHA: cac687bc492e6691fceead542acf520309c00122
+  FOLOSCALE_MINIFLUX_SHA: 66673b600eebf869c9a8653352f777c592a6034d
 
 jobs:
   web:
