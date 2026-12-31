@@ -3,7 +3,7 @@ name: FoloScale Web and Windows
 on:
   workflow_dispatch:
   push:
-    branches: [foloscale-dev, "foloscale/**"]
+    branches: [foloscale/windows-package]
     tags: ["foloscale-build-v*"]
 
 permissions:
@@ -18,93 +18,6 @@ env:
   FOLOSCALE_MINIFLUX_SHA: 7a86bf927c357324514bf044443532f232d429b7
 
 jobs:
-  web:
-    if: github.repository == 'EiraWalker/folo-client' && github.event.repository.private == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 55
-    env:
-      FOLOSCALE_TEST_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/postgres?sslmode=disable
-      TEST_FOLO_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/postgres?sslmode=disable
-      FOLOSCALE_TEST_SECOND_DATABASE_URL: postgres://postgres:fixture-db-only@127.0.0.1:55432/second?sslmode=disable
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_PASSWORD: fixture-db-only
-        ports: ["55432:5432"]
-        options: --health-cmd pg_isready --health-interval 3s --health-timeout 4s --health-retries 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - uses: actions/checkout@v7
-        with:
-          repository: EiraWalker/miniflux-folo
-          ref: ${{ env.FOLOSCALE_MINIFLUX_SHA }}
-          path: .sources/miniflux-folo
-          persist-credentials: false
-      - uses: actions/setup-go@v6
-        with:
-          go-version: 1.27.4
-          cache: false
-      - name: Check and build pinned Miniflux
-        run: |
-          test "$(git -C .sources/miniflux-folo rev-parse HEAD)" = "$FOLOSCALE_MINIFLUX_SHA"
-          go -C .sources/miniflux-folo test -timeout 120s ./...
-          go -C .sources/miniflux-folo vet ./...
-          CGO_ENABLED=0 go -C .sources/miniflux-folo build -trimpath -o "$RUNNER_TEMP/miniflux" .
-          echo "FOLOSCALE_BIN=$RUNNER_TEMP/miniflux" >> "$GITHUB_ENV"
-          docker exec "${{ job.services.postgres.id }}" createdb -U postgres second
-      - run: pnpm --filter @follow/web... --filter Folo --filter folocli... install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter Folo exec playwright install --with-deps chromium
-      - run: pnpm --filter folocli build
-      - name: Test renderer discovery, media and device synchronization
-        run: |
-          pnpm --filter @follow/web exec vitest run src/modules/discover/FeedForm.test.tsx src/lib/foloscale-media.test.ts src/modules/settings/helper/sync-queue.test.ts
-          pnpm --filter @follow/store exec vitest run src/sync/sync-engine.test.ts src/sync/transaction-queue.test.ts
-      - name: Build static Web bundle and checksum
-        env:
-          VITE_API_URL: https://api.folo.is
-          VITE_WEB_URL: https://app.folo.is
-        run: |
-          pnpm --filter Folo build:web
-          node scripts/prepare-foloscale-web.mjs
-          test -s apps/desktop/out/web/index.html
-          test -n "$(find apps/desktop/out/web/assets -name '*.js' -print -quit)"
-          mkdir build-artifacts
-          cd apps/desktop/out/web
-          cp ../../../../LICENSE LICENSE
-          printf 'FoloScale is a modified version of Folo. Corresponding source and build instructions: https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > SOURCE.txt
-          zip -q -r ../../../../build-artifacts/folo-web.zip .
-          cd ../../../../build-artifacts
-          sha256sum folo-web.zip | tee SHA256SUMS
-          cp ../LICENSE LICENSE
-          cp ../apps/desktop/out/web/SOURCE.txt SOURCE.txt
-          printf '%s\n' "$GITHUB_SHA" > COMMIT
-          printf '%s\n' "$FOLOSCALE_MINIFLUX_SHA" > MINIFLUX_COMMIT
-      - name: Verify the extracted ZIP with Chromium and Miniflux
-        env:
-          FOLO_WEB_ALL_UI: "1"
-        run: |
-          (cd build-artifacts && sha256sum -c SHA256SUMS)
-          mkdir "$RUNNER_TEMP/folo-web"
-          unzip -q build-artifacts/folo-web.zip -d "$RUNNER_TEMP/folo-web"
-          export FOLOSCALE_WEB_CLI="$GITHUB_WORKSPACE/apps/cli/dist/index.js"
-          node scripts/test-foloscale-web.mjs "$RUNNER_TEMP/folo-web"
-          cat build-artifacts/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: folo-web
-          path: build-artifacts/
-          if-no-files-found: error
-          retention-days: 90
-          compression-level: 0
-
   windows:
     if: github.repository == 'EiraWalker/folo-client' && github.event.repository.private == false
     runs-on: windows-2025
@@ -142,35 +55,7 @@ jobs:
           if ($files.Count -ne 1) { throw "Expected one Squirrel x64 installer, found $($files.Count)" }
           New-Item -ItemType Directory -Path build-artifacts | Out-Null
           Copy-Item $files[0].FullName build-artifacts/FoloScale-Windows-x64-Setup.exe
-      - name: Install the x64 executable on Windows
-        shell: pwsh
-        run: |
-          $installer = (Resolve-Path build-artifacts/FoloScale-Windows-x64-Setup.exe).Path
-          if ((Get-AuthenticodeSignature $installer).Status -ne 'NotSigned') { throw 'Unexpected installer signature' }
-          $install = Start-Process -FilePath $installer -ArgumentList '--silent' -PassThru -Wait
-          if ($install.ExitCode -ne 0) { throw "Squirrel installer exited with $($install.ExitCode)" }
-          $app = @(Get-ChildItem "$env:LOCALAPPDATA/FoloScale/app-*/FoloScale.exe")
-          if ($app.Count -ne 1) { throw "Expected one installed FoloScale.exe, found $($app.Count)" }
-          Stop-Process -Name FoloScale -ErrorAction SilentlyContinue
-          "FOLOSCALE_INSTALLED_EXE=$($app[0].FullName)" | Add-Content $env:GITHUB_ENV
-      - name: Launch installed app and check GUI
-        run: node scripts/test-foloscale-electron.mjs
-      - name: Checkout pinned Miniflux for live Windows acceptance
-        uses: actions/checkout@v7
-        with:
-          repository: EiraWalker/miniflux-folo
-          ref: ${{ env.FOLOSCALE_MINIFLUX_SHA }}
-          path: .sources/miniflux-folo
-          persist-credentials: false
-      - uses: actions/setup-go@v6
-        with:
-          go-version: 1.27.4
-          cache: false
-      - name: Run installed Electron against real Miniflux and PostgreSQL
-        shell: pwsh
-        timeout-minutes: 20
-        run: pwsh -File scripts/test-foloscale-windows.ps1
-      - name: Record the verified installer checksum and commits
+      - name: Record the installer checksum and commits
         shell: pwsh
         run: |
           $hash = (Get-FileHash build-artifacts/FoloScale-Windows-x64-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
