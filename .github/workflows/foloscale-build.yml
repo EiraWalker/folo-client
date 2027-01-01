@@ -186,7 +186,83 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - name: Notify Travis delivery
+        if: vars.FOLOSCALE_TRAVIS_MODE != ''
+        env:
+          TRAVIS_TOKEN: ${{ secrets.TRAVIS_API_TOKEN }}
+          TRAVIS_MODE: ${{ vars.FOLOSCALE_TRAVIS_MODE }}
+          DIGEST: ${{ needs.publish-web.outputs.digest }}
+          PUBLISH_ATTEMPT: ${{ needs.publish-web.outputs.attempt }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+
+          class RejectRedirects(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          token = os.environ["TRAVIS_TOKEN"]
+          mode = os.environ["TRAVIS_MODE"]
+          run = os.environ["GITHUB_RUN_ID"]
+          attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+          sha = os.environ["GITHUB_SHA"]
+          digest = os.environ["DIGEST"]
+          commit = "9cf46a2f0fd10864e0b162c9f57d893c849e32f8"
+          if not token or mode not in {"observe", "probe", "deploy"}:
+              raise SystemExit("The Travis release notification is not configured.")
+          if (
+              not re.fullmatch(r"[1-9][0-9]{0,17}", run)
+              or not re.fullmatch(r"[1-9][0-9]{0,7}", attempt)
+              or not re.fullmatch(r"[a-f0-9]{40}", sha)
+              or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest)
+              or os.environ["PUBLISH_ATTEMPT"] != attempt
+          ):
+              raise SystemExit("Invalid metadata or missing publication from this attempt. Rerun all jobs.")
+          metadata = [
+              f"SOURCE_RUN_ID={run}",
+              f"SOURCE_ATTEMPT={attempt}",
+              f"SOURCE_SHA={sha}",
+              f"SOURCE_DIGEST={digest}",
+              f"TRAVIS_DELIVERY_MODE={mode}",
+          ]
+          payload = {
+              "request": {
+                  "branch": "main",
+                  "sha": commit,
+                  "merge_mode": "deep_merge",
+                  "message": f"FoloScale Web {run}-{attempt}",
+                  "config": {"env": {"global": metadata}},
+              }
+          }
+          request = urllib.request.Request(
+              "https://api.travis-ci.com/repo/EiraWalker%2FFoloScale-deploy/requests",
+              data=json.dumps(payload).encode(),
+              headers={
+                  "Accept": "application/json",
+                  "Authorization": f"token {token}",
+                  "Content-Type": "application/json",
+                  "Travis-API-Version": "3",
+              },
+          )
+          try:
+              with urllib.request.build_opener(RejectRedirects()).open(request, timeout=30) as response:
+                  receipt = json.load(response)
+                  request_id = receipt.get("request", {}).get("id")
+                  if type(request_id) is not int or request_id < 1:
+                      raise SystemExit("Travis did not confirm a delivery request ID.")
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f"Travis rejected the release notification (HTTP {error.code}).") from None
+          except (urllib.error.URLError, TimeoutError, ValueError):
+              raise SystemExit("Unable to confirm the release notification with Travis.") from None
+          print(f"Travis accepted delivery request {request_id}.")
+          PY
+
       - name: Notify the delivery workflow
+        if: vars.FOLOSCALE_TRAVIS_MODE == ''
         env:
           DISPATCH_TOKEN: ${{ secrets.FOLOSCALE_DISPATCH_TOKEN }}
           DIGEST: ${{ needs.publish-web.outputs.digest }}
