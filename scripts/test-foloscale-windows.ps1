@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$server = '.sources/miniflux-folo'
+$server = '../server'
 if ((git -C $server rev-parse HEAD) -ne $env:FOLOSCALE_MINIFLUX_SHA) {
   throw 'Unexpected Miniflux checkout'
 }
