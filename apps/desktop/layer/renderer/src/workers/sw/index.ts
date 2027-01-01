@@ -2,6 +2,7 @@
 import { registerRoute } from "workbox-routing"
 
 import { imageCacheReady } from "./image-cache"
+import { fetchDeliveredImage } from "./image-delivery"
 import { registerPusher } from "./pusher"
 
 declare let self: ServiceWorkerGlobalScope
@@ -51,7 +52,7 @@ registerRoute(
       const cache = answer?.cache
       if (answer?.hit) return { image: answer.hit, written: undefined }
 
-      const image = await fetch(request)
+      const image = await fetchDeliveredImage(request)
       try {
         return { image, written: cache?.remember(request, image) }
       } catch {
