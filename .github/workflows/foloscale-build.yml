@@ -125,6 +125,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+      attempt: ${{ steps.image.outputs.attempt }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -159,6 +162,7 @@ jobs:
           cmp "$asset" <(curl -fsS "$origin/${asset#"$context/web/"}")
           echo "WEB_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Publish the tested image
+        id: image
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -171,7 +175,71 @@ jobs:
           ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$WEB_IMAGE")
           [[ "$ref" =~ ^ghcr\.io/eirawalker/foloscale-web@sha256:[0-9a-f]{64}$ ]]
           docker manifest inspect "$ref" >/dev/null
+          printf 'digest=%s\nattempt=%s\n' "${ref##*@}" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           printf 'Web image: `%s`\n\nRun tag: `%s`\n' "$ref" "$WEB_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+
+  notify-production:
+    if: github.repository == 'EiraWalker/folo-client' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.FOLOSCALE_DISPATCH_ENABLED == 'true'
+    needs: publish-web
+    environment: release-dispatch
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Notify the delivery workflow
+        env:
+          DISPATCH_TOKEN: ${{ secrets.FOLOSCALE_DISPATCH_TOKEN }}
+          DIGEST: ${{ needs.publish-web.outputs.digest }}
+          PUBLISH_ATTEMPT: ${{ needs.publish-web.outputs.attempt }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+
+          class RejectRedirects(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          token = os.environ["DISPATCH_TOKEN"]
+          digest = os.environ["DIGEST"]
+          attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+          if not token:
+              raise SystemExit("The dedicated release dispatch credential is missing.")
+          if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest) or os.environ["PUBLISH_ATTEMPT"] != attempt:
+              raise SystemExit("This attempt did not publish its own verified image. Rerun all jobs.")
+          payload = {
+              "ref": "main",
+              "inputs": {
+                  "action": "release",
+                  "source_run_id": os.environ["GITHUB_RUN_ID"],
+                  "source_attempt": attempt,
+                  "source_sha": os.environ["GITHUB_SHA"],
+                  "source_digest": digest,
+              },
+          }
+          request = urllib.request.Request(
+              "https://api.github.com/repos/EiraWalker/FoloScale-deploy/actions/workflows/deploy.yml/dispatches",
+              data=json.dumps(payload).encode(),
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+                  "X-GitHub-Api-Version": "2026-03-10",
+              },
+          )
+          try:
+              with urllib.request.build_opener(RejectRedirects()).open(request, timeout=30) as response:
+                  if response.status != 200 or not json.load(response).get("workflow_run_id"):
+                      raise SystemExit("GitHub did not confirm a delivery run.")
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f"GitHub rejected the release notification (HTTP {error.code}).") from None
+          except (urllib.error.URLError, TimeoutError, ValueError):
+              raise SystemExit("Unable to confirm the release notification with GitHub.") from None
+          print("GitHub accepted the release notification.")
+          PY
 
   windows:
     if: github.repository == 'EiraWalker/folo-client' && github.event.repository.private == false
