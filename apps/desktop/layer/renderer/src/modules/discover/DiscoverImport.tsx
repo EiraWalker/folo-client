@@ -21,6 +21,8 @@ import { useModalStack } from "~/components/ui/modal/stacked/hooks"
 import { followClient } from "~/lib/api-client"
 import { toastFetchError } from "~/lib/error-parser"
 
+import { useLatestOpmlJob } from "./opml-jobs"
+import { OpmlJobPanel } from "./OpmlJobPanel"
 import { OpmlSelectionModal } from "./OpmlSelectionModal"
 
 const parseOpmlFile = async (file: File) => {
@@ -47,6 +49,7 @@ export function DiscoverImport() {
   })
 
   const { present } = useModalStack()
+  const recentJob = useLatestOpmlJob().data
 
   const parseOpmlMutation = useMutation({
     mutationFn: parseOpmlFile,
@@ -74,6 +77,22 @@ export function DiscoverImport() {
 
   return (
     <div className="flex flex-col">
+      {recentJob && (
+        <Button
+          buttonClassName="mb-4 self-start"
+          variant="outline"
+          data-testid="opml-resume"
+          onClick={() =>
+            present({
+              title: t("discover.import.job_title"),
+              content: () => <OpmlJobPanel jobId={recentJob.jobId} />,
+              modalClassName: "max-w-2xl w-full",
+            })
+          }
+        >
+          {t("discover.import.job_resume")}
+        </Button>
+      )}
       <div className="mb-2 font-medium">1. {t("discover.import.opml_step1")}</div>
       <div className="mb-6">
         <CollapseCssGroup defaultOpenId="inoreader">

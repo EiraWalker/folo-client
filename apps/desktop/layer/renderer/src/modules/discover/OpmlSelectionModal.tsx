@@ -10,7 +10,7 @@ import { cn } from "@follow/utils/utils"
 import type { ExtractResponseData, SubscriptionParseOpmlResponse } from "@follow-app/client-sdk"
 import { useMutation } from "@tanstack/react-query"
 import Fuse from "fuse.js"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { Trans, useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
@@ -22,6 +22,8 @@ import { openPlanPage } from "~/modules/plan-upgrade/plan-selection"
 
 import type { OpmlImportResult } from "./opml-import"
 import { addFollowedToImportResult, splitFollowedOpmlItems } from "./opml-import"
+import { OpmlJobRequestError, opmlJobsEnabled, startOpmlJob, useLatestOpmlJob } from "./opml-jobs"
+import { OpmlJobPanel } from "./OpmlJobPanel"
 import type { ParsedFeedItem } from "./types"
 
 const getFollowedFeedIdByUrl = () => {
@@ -43,6 +45,29 @@ export const OpmlSelectionModal = ({
   file: File
 }) => {
   const { dismiss } = useCurrentModal()
+
+  const latestJob = useLatestOpmlJob()
+  const [jobId, setJobId] = useState<string>()
+  const submitRequestIdRef = useRef("")
+  const startJob = useMutation({
+    mutationFn: (selected: ParsedFeedItem[]) => {
+      const form = new FormData()
+      form.set("file", file)
+      form.set("items", JSON.stringify(selected.map((item) => item.url)))
+      if (!submitRequestIdRef.current) submitRequestIdRef.current = crypto.randomUUID()
+      return startOpmlJob(form, submitRequestIdRef.current)
+    },
+    onSuccess: ({ jobId }) => setJobId(jobId),
+    onSettled: () => void latestJob.refetch(),
+    onError: async (error) => {
+      if (error instanceof OpmlJobRequestError && error.status === 409) {
+        const { data } = await latestJob.refetch()
+        if (data && !data.finished) setJobId(data.jobId)
+      }
+    },
+  })
+  const isAsyncImport = opmlJobsEnabled && latestJob.data !== false
+  const canStartJob = !isAsyncImport || latestJob.isSuccess
 
   const importMutation = useMutation({
     mutationFn: async (selectedItems: ParsedFeedItem[]): Promise<OpmlImportResult> => {
@@ -195,8 +220,9 @@ export const OpmlSelectionModal = ({
     const selected = parsedData.subscriptions.filter((_, index) =>
       selectedItems.has(index.toString()),
     )
-    importMutation.mutate(selected)
-  }, [parsedData.subscriptions, selectedItems, importMutation])
+    if (isAsyncImport) startJob.mutate(selected)
+    else importMutation.mutate(selected)
+  }, [parsedData.subscriptions, selectedItems, importMutation, isAsyncImport, startJob])
 
   // Calculate selection states for filtered items
   const filteredSelectedCount = filteredSubscriptions.filter(({ refIndex }) =>
@@ -207,6 +233,8 @@ export const OpmlSelectionModal = ({
     filteredSelectedCount === filteredSubscriptions.length && filteredSubscriptions.length > 0
   const someFilteredSelected =
     filteredSelectedCount > 0 && filteredSelectedCount < filteredSubscriptions.length
+
+  if (jobId) return <OpmlJobPanel jobId={jobId} />
 
   return (
     <div className="flex h-full max-w-full flex-col">
@@ -359,6 +387,11 @@ export const OpmlSelectionModal = ({
         </div>
       </ScrollArea.ScrollArea>
 
+      {(latestJob.isError || startJob.isError) && isAsyncImport && (
+        <p className="mt-3 text-sm text-red" role="status">
+          {t("discover.import.job_connection_error")}
+        </p>
+      )}
       <div className="mt-4 flex justify-end gap-3">
         <Button variant="outline" onClick={dismiss} disabled={importMutation.isPending}>
           {t("words.cancel", { ns: "common" })}
@@ -376,8 +409,14 @@ export const OpmlSelectionModal = ({
         )}
         <Button
           onClick={handleImport}
-          disabled={selectedItems.size === 0 || isQuotaExceeded || importMutation.isPending}
-          isLoading={importMutation.isPending}
+          disabled={
+            selectedItems.size === 0 ||
+            (!isAsyncImport && isQuotaExceeded) ||
+            importMutation.isPending ||
+            startJob.isPending ||
+            !canStartJob
+          }
+          isLoading={importMutation.isPending || startJob.isPending}
         >
           {t("words.import")} ({selectedItems.size})
           {isQuotaExceeded && (
