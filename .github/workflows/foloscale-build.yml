@@ -20,7 +20,7 @@ concurrency:
 
 env:
   NODE_OPTIONS: --max-old-space-size=4096
-  FOLOSCALE_MINIFLUX_SHA: 4fcbd56f6b592350855270ef1362b92e610c0ba7
+  FOLOSCALE_MINIFLUX_SHA: a250a18a84c0eeb78c59f1801de9ee047be925f6
 
 jobs:
   web:
@@ -72,7 +72,7 @@ jobs:
         if: inputs.full_diagnostics == true
       - name: Test renderer discovery, media and device synchronization
         run: |
-          pnpm --filter @follow/web exec vitest run src/modules/discover/FeedForm.test.tsx src/lib/foloscale-media.test.ts src/modules/settings/helper/sync-queue.test.ts
+          pnpm --filter @follow/web exec vitest run src/modules/discover/FeedForm.test.tsx src/modules/discover/opml-jobs.test.ts src/lib/foloscale-media.test.ts src/modules/settings/helper/sync-queue.test.ts
           pnpm --filter @follow/store exec vitest run src/sync/sync-engine.test.ts src/sync/transaction-queue.test.ts
       - name: Build static Web bundle and checksum
         env:
