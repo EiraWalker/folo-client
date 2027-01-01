@@ -1,4 +1,5 @@
 import type { FoloScaleServer as Server } from "@follow/shared/foloscale-desktop"
+import { env } from "@follow/shared/env.desktop"
 import { getFoloScaleDesktop } from "@follow/shared/foloscale-desktop"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -98,6 +99,18 @@ function ServerSettings() {
 export function FoloScaleServerSettingsButton() {
   const { present } = useModalStack()
   const { t } = useTranslation("settings")
+  // Web sessions stay on the selected origin; only Settings opens the chooser.
+  if (!profile && env.VITE_FOLOSCALE === "true") {
+    return (
+      <a
+        className="inline-flex rounded-md bg-fill-secondary px-3 py-2 text-sm"
+        data-testid="foloscale-server-settings"
+        href="/folo/connect?settings=1"
+      >
+        {t("foloscale.title")}
+      </a>
+    )
+  }
   if (!profile) return null
   return (
     <button

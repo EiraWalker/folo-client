@@ -20,11 +20,31 @@ for (const [key, replacement] of [
     throw new Error(`Build with ${key} set before running this script.`)
   configured = configured.replace(literal, (_literal, property) => property + replacement)
 }
+// The user may bookmark a normal app route, not just the first-time selector.
+// A deliberate cross-origin connection hands off only a one-bit marker;
+// credentials and unrelated origins' preferences are never transferred.
+function rememberServer() {
+  const key = "foloscale.server-origin"
+  const current = new URL(location.href)
+  const explicit = current.searchParams.get("foloscale-connect") === "1"
+  try {
+    if (explicit || !localStorage.getItem(key)) {
+      localStorage.setItem(key, current.origin)
+    }
+  } catch {
+    // Storage may be unavailable; the current visit still works.
+  }
+  if (explicit) {
+    current.searchParams.delete("foloscale-connect")
+    history.replaceState(history.state, "", current.href)
+  }
+}
+
 configured = configured.replace(
   "</script>",
-  ';globalThis.__followEnv.VITE_FOLOSCALE="true";</script>',
+  `;globalThis.__followEnv.VITE_FOLOSCALE="true";(${rememberServer.toString()})();</script>`,
 )
-const link =
-  '<a id="foloscale-server-settings" href="/folo/connect" style="position:fixed;right:1rem;bottom:1rem;z-index:50;padding:.45rem .7rem;background:Canvas;color:CanvasText;border:1px solid ButtonBorder;border-radius:.45rem;font:13px system-ui">Server settings</a>'
-const updated = source.replace(injector, () => configured).replace("</body>", `${link}</body>`)
-await writeFile(index, updated)
+await writeFile(
+  index,
+  source.replace(injector, () => configured),
+)

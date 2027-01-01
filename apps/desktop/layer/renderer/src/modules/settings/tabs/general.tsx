@@ -106,7 +106,7 @@ export const SettingGeneral = () => {
 
   return (
     <div className="mt-4">
-      {IN_ELECTRON && <FoloScaleServerSettingsButton />}
+      {(IN_ELECTRON || isSelfHosted) && <FoloScaleServerSettingsButton />}
       <SettingBuilder
         key={reRenderKey.toString()}
         settings={[

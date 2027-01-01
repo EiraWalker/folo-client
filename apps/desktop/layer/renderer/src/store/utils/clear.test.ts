@@ -38,6 +38,7 @@ describe("clearLocalDataOfAnotherAccount", () => {
     localStorage.setItem("follow:REACT_QUERY_OFFLINE_CACHE", "{}")
     localStorage.setItem("follow:auth_session_token", "session-of-b")
     localStorage.setItem("another-app", "kept")
+    localStorage.setItem("foloscale.server-origin", "https://reader.example.test")
 
     await clearLocalDataOfAnotherAccount()
 
@@ -48,6 +49,7 @@ describe("clearLocalDataOfAnotherAccount", () => {
     expect(localStorage.getItem("follow:REACT_QUERY_OFFLINE_CACHE")).toBeNull()
     expect(localStorage.getItem("follow:auth_session_token")).toBe("session-of-b")
     expect(localStorage.getItem("another-app")).toBe("kept")
+    expect(localStorage.getItem("foloscale.server-origin")).toBe("https://reader.example.test")
     // Not on the page the account before had open
     expect(mocks.reloadAtAppRoot).toHaveBeenCalledTimes(1)
   })

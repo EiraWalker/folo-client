@@ -45,7 +45,7 @@ Windows CI builds an **unsigned** x64 installer. Check the SHA-256 value against
 3. Test the connection, save, and allow the client to restart with the chosen profile.
 4. Sign in using the account on that server.
 
-For the Web client, open the server's Web origin. The connection page is available at `/folo/connect`. Use HTTPS for deployments beyond local development.
+For the Web client, open the server's Web origin and select the server once. The browser remembers it for subsequent visits and redirects old `/folo/connect` links to the app. To change the server, use Settings -> General -> Server settings (direct link: `/folo/connect?settings=1`). Signing out or a temporary network failure does not remove your preference. Use HTTPS for deployments beyond local development.
 
 ## How it fits together
 

@@ -105,6 +105,9 @@ let page
 const recent = []
 const pageErrors = []
 let foreignCookieReachedCustomServer = false
+let firstCookieReachedSecond = false
+let firstSessionToken = ""
+const profileKey = "foloscale.server-origin"
 const email = `browser-fixture-${Date.now()}`
 const password = "browser-fixture-password-only"
 try {
@@ -132,6 +135,14 @@ try {
     ) {
       foreignCookieReachedCustomServer = true
     }
+    if (
+      new URL(request.url()).origin === second &&
+      firstSessionToken &&
+      ((headers.cookie ?? "").includes(firstSessionToken) ||
+        (headers.authorization ?? "").includes(firstSessionToken))
+    ) {
+      firstCookieReachedSecond = true
+    }
     return route.continue()
   })
   page = await context.newPage()
@@ -155,10 +166,15 @@ try {
     void pending.catch(() => {})
     return pending
   }
-  await page.goto(`${first}/folo/connect`, { waitUntil: "domcontentloaded" })
+  await page.goto(`${first}/`, { waitUntil: "domcontentloaded" })
+  await expect(page.getByRole("heading", { name: "Choose a Folo server" })).toBeVisible()
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), profileKey), null)
   await page.getByLabel("Self-hosted server URL").fill("http://unknown.example.test")
   await page.getByRole("button", { name: "Check and save" }).click()
   await expect(page.locator("#status")).toContainText("Enter a self-hosted HTTPS origin")
+  await page.getByLabel("Self-hosted server URL").fill(`http://localhost:${secondPort}`)
+  await page.getByRole("button", { name: "Check and save" }).click()
+  await expect(page.locator("#status")).toContainText("Use a separate hostname")
   await page.getByLabel("Self-hosted server URL").fill(first)
   await page.getByRole("button", { name: "Check and save" }).click()
   await expect(page).toHaveURL(/timeline\/articles/)
@@ -196,6 +212,92 @@ try {
     "Browser connected using the server selector and signed in with a native Miniflux user.",
   )
   await checkCli(context, first, email)
+  firstSessionToken =
+    (await context.cookies(first)).find(({ name }) => name.endsWith("session_token"))?.value ?? ""
+  assert.ok(firstSessionToken)
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), profileKey), first)
+  assert.equal(await page.locator("#foloscale-server-settings").count(), 0)
+
+  // A remembered selection is independent of a connection probe and authentication.
+  // Simulate a failing health endpoint without losing either the profile or the login.
+  const blockedHealth = `${first}/folo/healthz`
+  await context.route(blockedHealth, (route) => route.abort())
+  for (const path of ["/", "/folo/connect"]) {
+    await page.goto(`${first}${path}`, { waitUntil: "commit" })
+    await expect(page).toHaveURL(/timeline\/articles/)
+    await expect(visible("profile-menu-trigger")).toBeVisible()
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), profileKey), first)
+  }
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(visible("profile-menu-trigger")).toBeVisible()
+  const reopened = await context.newPage()
+  await reopened.goto(`${first}/`, { waitUntil: "commit" })
+  await expect(reopened).toHaveURL(/timeline\/articles/)
+  await reopened.close()
+
+  // Explicit server settings still permit changing the server, but a failed check
+  // cannot discard the remembered origin.
+  await page.evaluate(() => window.router.showSettings({ tab: "general" }))
+  await expect(visible("foloscale-server-settings")).toBeVisible()
+  await visible("foloscale-server-settings").click()
+  await expect(page).toHaveURL(/folo\/connect\?settings=1/)
+  await expect(page.getByRole("heading", { name: "Server settings" })).toBeVisible()
+  await page.getByRole("button", { name: "Check and save" }).click()
+  await expect(page.locator("#status")).toContainText("Could not reach that server")
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), profileKey), first)
+  await page.getByRole("link", { name: "Back to Folo" }).click()
+  await expect(page).toHaveURL(/timeline\/articles/)
+  await context.unroute(blockedHealth)
+
+  const persisted = await context.storageState()
+  // Browser restart restores persisted profile but does not require a surviving session.
+  // A legacy authenticated visitor without a profile also migrates automatically.
+  for (const [label, state] of [
+    ["expired", { cookies: [], origins: persisted.origins }],
+    ["legacy", { cookies: persisted.cookies, origins: [] }],
+  ]) {
+    const restored = await browser.newContext({
+      storageState: state,
+      serviceWorkers: "block",
+      locale: "en-US",
+    })
+    try {
+      await restored.route("**/*", (route) =>
+        [first, second].includes(new URL(route.request().url()).origin)
+          ? route.continue()
+          : route.abort(),
+      )
+      const restoredPage = await restored.newPage()
+      await restoredPage.goto(`${first}/folo/connect`, { waitUntil: "commit" })
+      await expect(restoredPage).toHaveURL(/timeline\/articles/)
+      assert.equal(
+        await restoredPage.evaluate((key) => localStorage.getItem(key), profileKey),
+        first,
+      )
+      if (label === "expired") {
+        const signIn = restoredPage
+          .getByTestId("login-email-input")
+          .or(restoredPage.getByTestId("login-provider-credential"))
+          .or(restoredPage.getByTestId("login-button"))
+          .filter({ visible: true })
+          .first()
+        await expect(signIn).toBeVisible({ timeout: 60_000 })
+      } else {
+        await expect(
+          restoredPage.getByTestId("profile-menu-trigger").filter({ visible: true }).last(),
+        ).toBeVisible()
+      }
+      assert.equal(
+        await restoredPage.getByRole("heading", { name: "Choose a Folo server" }).count(),
+        0,
+      )
+    } finally {
+      await restored.close()
+    }
+  }
+  console.log(
+    "Remembered root, reload, old selector, reopened tab, failed probe, migrated login and expired session passed.",
+  )
 
   await page.goto(`${first}/rsshub`, { waitUntil: "domcontentloaded" })
   await page
@@ -527,7 +629,9 @@ try {
   const persistedSettings = await accountRequest({ path: "/settings" })
   assert.equal(persistedSettings.json.settings.general.dimRead, true)
 
-  await page.locator("#foloscale-server-settings").click()
+  await page.evaluate(() => window.router.showSettings({ tab: "general" }))
+  await visible("foloscale-server-settings").click()
+  await expect(page).toHaveURL(/folo\/connect\?settings=1/)
   await page.getByLabel("Self-hosted server URL").fill(second)
   await page.getByRole("button", { name: "Check and save" }).click()
   await page.waitForURL((url) => url.origin === second && url.pathname.startsWith("/timeline/"), {
@@ -545,13 +649,30 @@ try {
     false,
   )
   assert.equal(await page.getByText(entryTitle, { exact: true }).count(), 0)
-  await page.goto(`${second}/folo/connect`, { waitUntil: "domcontentloaded" })
+  assert.equal(firstCookieReachedSecond, false)
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), profileKey))
+    .toBe(second)
+  await expect(page).not.toHaveURL(/foloscale-connect/)
+  await page.goto(`${first}/folo/connect`, { waitUntil: "commit" })
+  await page.waitForURL((url) => url.origin === second && url.pathname.startsWith("/timeline/"))
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), profileKey), second)
+  await page.goto(`${second}/folo/connect?settings=1`, { waitUntil: "domcontentloaded" })
+  await expect(page.getByRole("heading", { name: "Server settings" })).toBeVisible()
   const officialNavigation = page.waitForRequest(
     (request) => new URL(request.url()).origin === "https://app.folo.is",
   )
   void officialNavigation.catch(() => {})
   await page.getByRole("link", { name: "Restore official server" }).click()
   assert.ok((await officialNavigation).isNavigationRequest())
+  const savedOfficial = (await context.storageState()).origins.find(
+    ({ origin }) => origin === second,
+  )
+  assert.equal(
+    savedOfficial?.localStorage.find(({ name }) => name === profileKey)?.value,
+    "https://app.folo.is",
+  )
+  assert.equal(firstCookieReachedSecond, false)
   console.log(
     "Browser verified detail, read/unread, collection state after restart, server isolation and restore-default navigation.",
   )
