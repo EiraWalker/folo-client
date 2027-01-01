@@ -191,6 +191,7 @@ jobs:
         env:
           TRAVIS_TOKEN: ${{ secrets.TRAVIS_API_TOKEN }}
           TRAVIS_MODE: ${{ vars.FOLOSCALE_TRAVIS_MODE }}
+          TRAVIS_DEPLOY_SHA: ${{ vars.FOLOSCALE_TRAVIS_DEPLOY_SHA }}
           DIGEST: ${{ needs.publish-web.outputs.digest }}
           PUBLISH_ATTEMPT: ${{ needs.publish-web.outputs.attempt }}
         run: |
@@ -211,13 +212,15 @@ jobs:
           attempt = os.environ["GITHUB_RUN_ATTEMPT"]
           sha = os.environ["GITHUB_SHA"]
           digest = os.environ["DIGEST"]
-          commit = "9cf46a2f0fd10864e0b162c9f57d893c849e32f8"
+          deploy_sha = os.environ["TRAVIS_DEPLOY_SHA"]
           if not token or mode not in {"observe", "probe", "deploy"}:
               raise SystemExit("The Travis release notification is not configured.")
           if (
               not re.fullmatch(r"[1-9][0-9]{0,17}", run)
               or not re.fullmatch(r"[1-9][0-9]{0,7}", attempt)
               or not re.fullmatch(r"[a-f0-9]{40}", sha)
+              or not re.fullmatch(r"[a-f0-9]{40}", deploy_sha)
+              or deploy_sha == sha
               or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest)
               or os.environ["PUBLISH_ATTEMPT"] != attempt
           ):
@@ -227,12 +230,12 @@ jobs:
               f"SOURCE_ATTEMPT={attempt}",
               f"SOURCE_SHA={sha}",
               f"SOURCE_DIGEST={digest}",
+              f"DEPLOY_COMMIT_SHA={deploy_sha}",
               f"TRAVIS_DELIVERY_MODE={mode}",
           ]
           payload = {
               "request": {
                   "branch": "main",
-                  "sha": commit,
                   "merge_mode": "deep_merge",
                   "message": f"FoloScale Web {run}-{attempt}",
                   "config": {"env": {"global": metadata}},

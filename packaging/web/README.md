@@ -13,7 +13,8 @@ GitHub's workflow-dispatch API. The job uses a `main`-restricted
 verifies that the complete workflow succeeds before accepting the image.
 Rerun all upstream jobs to retry a failed notification with a new attempt.
 When `FOLOSCALE_TRAVIS_MODE` is set, the notification calls Travis API v3
-directly for the pinned private delivery commit. `observe` verifies the
+directly for private `main`. Travis verifies the checkout against the
+reviewed revision in `FOLOSCALE_TRAVIS_DEPLOY_SHA`. `observe` verifies the
 release, `probe` also verifies isolated connectivity, and `deploy` is the
 production mode. An unset mode preserves the existing GitHub delivery route
 during the platform migration. Each notification selects one backend.
