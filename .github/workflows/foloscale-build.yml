@@ -49,9 +49,9 @@ jobs:
           cache: pnpm
       - uses: actions/checkout@v7
         with:
-          repository: EiraWalker/miniflux-folo
+          repository: EiraWalker/foloscale-server
           ref: ${{ env.FOLOSCALE_MINIFLUX_SHA }}
-          path: .sources/miniflux-folo
+          path: .sources/foloscale-server
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
@@ -59,10 +59,10 @@ jobs:
           cache: false
       - name: Check and build pinned Miniflux
         run: |
-          test "$(git -C .sources/miniflux-folo rev-parse HEAD)" = "$FOLOSCALE_MINIFLUX_SHA"
-          go -C .sources/miniflux-folo test -timeout 120s ./...
-          go -C .sources/miniflux-folo vet ./...
-          CGO_ENABLED=0 go -C .sources/miniflux-folo build -trimpath -o "$RUNNER_TEMP/miniflux" .
+          test "$(git -C .sources/foloscale-server rev-parse HEAD)" = "$FOLOSCALE_MINIFLUX_SHA"
+          go -C .sources/foloscale-server test -timeout 120s ./...
+          go -C .sources/foloscale-server vet ./...
+          CGO_ENABLED=0 go -C .sources/foloscale-server build -trimpath -o "$RUNNER_TEMP/miniflux" .
           echo "FOLOSCALE_BIN=$RUNNER_TEMP/miniflux" >> "$GITHUB_ENV"
           docker exec "${{ job.services.postgres.id }}" createdb -U postgres second
       - run: pnpm --filter @follow/web... --filter Folo --filter folocli... install --frozen-lockfile --ignore-scripts
@@ -317,9 +317,9 @@ jobs:
         if: inputs.full_diagnostics == true
         uses: actions/checkout@v7
         with:
-          repository: EiraWalker/miniflux-folo
+          repository: EiraWalker/foloscale-server
           ref: ${{ env.FOLOSCALE_MINIFLUX_SHA }}
-          path: .sources/miniflux-folo
+          path: .sources/foloscale-server
           persist-credentials: false
       - uses: actions/setup-go@v6
         if: inputs.full_diagnostics == true

@@ -6,7 +6,7 @@
 
 A modified Folo reader for connecting to a self-hosted FoloScale backend without giving up the familiar reading workflow.
 
-[Run a server](https://github.com/EiraWalker/miniflux-folo) · [Builds & downloads](https://github.com/EiraWalker/folo-client/actions/workflows/foloscale-build.yml) · [Build from source](#build-from-source) · [Report an issue](https://github.com/EiraWalker/folo-client/issues)
+[Run a server](https://github.com/EiraWalker/foloscale-server) · [Builds & downloads](https://github.com/EiraWalker/folo-client/actions/workflows/foloscale-build.yml) · [Build from source](#build-from-source) · [Report an issue](https://github.com/EiraWalker/folo-client/issues)
 
 ![Web](https://img.shields.io/badge/client-Web-2563eb) ![Windows](https://img.shields.io/badge/client-Windows%20x64-2563eb) ![License](https://img.shields.io/badge/license-AGPL--3.0-64748b)
 
@@ -32,7 +32,7 @@ FoloScale is not the official Folo hosted service. Server-dependent features fro
 
 | I want to… | Start here |
 | --- | --- |
-| Read in a browser | Deploy [miniflux-folo](https://github.com/EiraWalker/miniflux-folo#quick-start) and open its configured Web address. The server image includes a locked Web build. |
+| Read in a browser | Deploy [foloscale-server](https://github.com/EiraWalker/foloscale-server#quick-start) and open its configured Web address. The server image includes a locked Web build. |
 | Install on Windows | Open a successful [FoloScale Web and Windows workflow run](https://github.com/EiraWalker/folo-client/actions/workflows/foloscale-build.yml), then download the `folo-windows-x64` artifact. |
 | Package a Web bundle | Download `folo-web` from the same workflow, or build it locally below. |
 
@@ -40,7 +40,7 @@ Windows CI builds an **unsigned** x64 installer. Check the SHA-256 value against
 
 ### Connect to your own server
 
-1. Start a [FoloScale server](https://github.com/EiraWalker/miniflux-folo) and create a local account.
+1. Start a [FoloScale server](https://github.com/EiraWalker/foloscale-server) and create a local account.
 2. In the desktop client, open the FoloScale server settings and enter the server's API and Web URLs (for example, `https://reader.example.net`).
 3. Test the connection, save, and allow the client to restart with the chosen profile.
 4. Sign in using the account on that server.
@@ -108,6 +108,6 @@ Other upstream application targets remain in the monorepo; they are not the same
 
 Use `main` as the default target for FoloScale changes and review the relevant build and test paths before opening a PR. Include client platform, server revision, reproduction steps, and redacted logs in bug reports.
 
-This is a modified version of [RSSNext/Folo](https://github.com/RSSNext/Folo). The existing [AGPL-3.0 license](LICENSE) remains in force, including the separate restriction on redistributing the MingCute assets in `icons/mgc`. The backend is independently maintained in [miniflux-folo](https://github.com/EiraWalker/miniflux-folo).
+This is a modified version of [RSSNext/Folo](https://github.com/RSSNext/Folo). The existing [AGPL-3.0 license](LICENSE) remains in force, including the separate restriction on redistributing the MingCute assets in `icons/mgc`. The backend is independently maintained in [foloscale-server](https://github.com/EiraWalker/foloscale-server).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [CI builds](https://github.com/EiraWalker/folo-client/actions)
