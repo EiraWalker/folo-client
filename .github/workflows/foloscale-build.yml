@@ -187,7 +187,6 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Notify Travis delivery
-        if: vars.FOLOSCALE_TRAVIS_MODE != ''
         env:
           TRAVIS_TOKEN: ${{ secrets.TRAVIS_API_TOKEN }}
           TRAVIS_MODE: ${{ vars.FOLOSCALE_TRAVIS_MODE }}
@@ -262,62 +261,6 @@ jobs:
           except (urllib.error.URLError, TimeoutError, ValueError):
               raise SystemExit("Unable to confirm the release notification with Travis.") from None
           print(f"Travis accepted delivery request {request_id}.")
-          PY
-
-      - name: Notify the delivery workflow
-        if: vars.FOLOSCALE_TRAVIS_MODE == ''
-        env:
-          DISPATCH_TOKEN: ${{ secrets.FOLOSCALE_DISPATCH_TOKEN }}
-          DIGEST: ${{ needs.publish-web.outputs.digest }}
-          PUBLISH_ATTEMPT: ${{ needs.publish-web.outputs.attempt }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          import urllib.error
-          import urllib.request
-
-          class RejectRedirects(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, *args, **kwargs):
-                  return None
-
-          token = os.environ["DISPATCH_TOKEN"]
-          digest = os.environ["DIGEST"]
-          attempt = os.environ["GITHUB_RUN_ATTEMPT"]
-          if not token:
-              raise SystemExit("The dedicated release dispatch credential is missing.")
-          if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest) or os.environ["PUBLISH_ATTEMPT"] != attempt:
-              raise SystemExit("This attempt did not publish its own verified image. Rerun all jobs.")
-          payload = {
-              "ref": "main",
-              "inputs": {
-                  "action": "release",
-                  "source_run_id": os.environ["GITHUB_RUN_ID"],
-                  "source_attempt": attempt,
-                  "source_sha": os.environ["GITHUB_SHA"],
-                  "source_digest": digest,
-              },
-          }
-          request = urllib.request.Request(
-              "https://api.github.com/repos/EiraWalker/FoloScale-deploy/actions/workflows/deploy.yml/dispatches",
-              data=json.dumps(payload).encode(),
-              headers={
-                  "Accept": "application/vnd.github+json",
-                  "Authorization": f"Bearer {token}",
-                  "Content-Type": "application/json",
-                  "X-GitHub-Api-Version": "2026-03-10",
-              },
-          )
-          try:
-              with urllib.request.build_opener(RejectRedirects()).open(request, timeout=30) as response:
-                  if response.status != 200 or not json.load(response).get("workflow_run_id"):
-                      raise SystemExit("GitHub did not confirm a delivery run.")
-          except urllib.error.HTTPError as error:
-              raise SystemExit(f"GitHub rejected the release notification (HTTP {error.code}).") from None
-          except (urllib.error.URLError, TimeoutError, ValueError):
-              raise SystemExit("Unable to confirm the release notification with GitHub.") from None
-          print("GitHub accepted the release notification.")
           PY
 
   windows:
